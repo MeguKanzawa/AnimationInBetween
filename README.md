@@ -7,7 +7,7 @@ A tool for generating the frames between animation keyframes, starting with simp
 No build step or dependencies. ES modules don't load from `file://`, so serve the folder locally:
 
 ```bash
-cd inbetween
+cd AnimationInBetween
 python3 -m http.server 8000     # or: npm start
 ```
 
