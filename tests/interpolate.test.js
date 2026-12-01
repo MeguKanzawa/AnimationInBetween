@@ -58,3 +58,12 @@ test('scenes survive a save and load round trip', () => {
   const copy = loadScene(serializeScene(scene));
   assert.equal(sampleShape(copy.shapes[0], 5).x, 50);
 });
+
+test('a keyframe can ease each property differently', () => {
+  const keys = [
+    { frame: 0, props: { x: 0, y: 0 }, ease: { x: 'linear', default: 'easeInQuad' } },
+    { frame: 10, props: { x: 100, y: 100 } },
+  ];
+  assert.equal(sampleProperty(keys, 'x', 5), 50); // linear
+  assert.equal(sampleProperty(keys, 'y', 5), 25); // eased in
+});

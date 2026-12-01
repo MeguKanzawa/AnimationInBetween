@@ -12,13 +12,13 @@ const R = 40;
 
 // One bounce cycle starting at frame `f` (the top of the arc). 24 frames long.
 // The ball's center is lifted by radius * scaleY so its bottom stays on the floor.
-function bounce(f, topY) {
+function bounce(f, topX, floorX, topY) {
   const onFloor = (scaleY) => FLOOR_Y - R * scaleY;
   return [
-    { frame: f, props: { y: topY, scaleX: 1, scaleY: 1 }, ease: 'easeInQuad' }, // falling speeds up
-    { frame: f + 10, props: { y: onFloor(1.15), scaleX: 0.88, scaleY: 1.15 } }, // stretch before impact
-    { frame: f + 12, props: { y: onFloor(0.65), scaleX: 1.35, scaleY: 0.65 } }, // squash on contact
-    { frame: f + 14, props: { y: onFloor(1.12), scaleX: 0.9, scaleY: 1.12 }, ease: 'easeOutQuad' }, // rising slows down
+    { frame: f, props: {x: topX, y: topY, scaleX: 1, scaleY: 1 }, ease: 'easeInQuad' }, // falling speeds up
+    { frame: f + 10, props: { x: floorX, y: onFloor(1.15), scaleX: 0.88, scaleY: 1.15 } }, // stretch before impact
+    { frame: f + 12, props: { x: floorX, y: onFloor(0.65), scaleX: 1.35, scaleY: 0.65 } }, // squash on contact
+    { frame: f + 14, props: { x: floorX, y: onFloor(1.12), scaleX: 0.9, scaleY: 1.12 }, ease: 'easeOutQuad' }, // rising slows down
   ];
 }
 
@@ -40,13 +40,13 @@ export function buildDemoScene() {
     id: 'ball',
     name: 'Ball',
     type: 'circle',
-    base: { x: 300, radius: R, fill: INK },
+    base: { radius: R, fill: INK },
     keyframes: [
-      ...bounce(0, 140),
-      ...bounce(24, 140),
+      ...bounce(0, 225, 300, 140),
+      ...bounce(24, 225, 150, 70),
       // A key one frame past the end, matching frame 0, makes the loop seamless.
       // It isn't shown on the dope sheet because frames only run 0..47.
-      { frame: 48, props: { y: 140, scaleX: 1, scaleY: 1 } },
+      { frame: 48, props: { x: 225, y: 140, scaleX: 1, scaleY: 1 } },
     ],
   });
 

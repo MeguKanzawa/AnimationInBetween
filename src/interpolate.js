@@ -58,6 +58,12 @@ export function interpolateValue(a, b, t) {
   return t < 1 ? a : b;
 }
 
+function easeFor(key, prop) {
+  const e = key.ease;
+  if (e && typeof e === 'object' && !Array.isArray(e)) return e[prop] ?? e.default ?? 'linear';
+  return e
+}
+
 // Each property is its own track: a keyframe only affects the properties it sets.
 // So you can key `x` at frames 0 and 48, and `y` at a dozen frames in between.
 // `keyframes` must be sorted by frame (scene.js keeps them sorted).
@@ -86,7 +92,7 @@ export function sampleProperty(keyframes, prop, frame) {
 
   const t = (frame - prev.frame) / (next.frame - prev.frame);
   // The easing lives on the keyframe where a segment starts.
-  const eased = resolveEasing(prev.ease)(t);
+  const eased = resolveEasing(easeFor(prev, prop))(t);
   return interpolateValue(prev.props[prop], next.props[prop], eased);
 }
 
