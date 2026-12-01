@@ -1,5 +1,10 @@
 # Research Paper List
 
+## General Animation Notes
+
+- **Interpolation** (The transition mechanism): Generates the in-between frames or values from a start state to an end state. Without interpolation, changes happen as abrupt jumps from keyframe to keyframe (or "hold" states).
+- **Easing** (The timing and acceleration): Controls how speed changes along that transition—such as starting slow and speeding up (ease-in), starting fast and slowing down (ease-out), or moving at a constant speed (linear).
+
 ## Classical Animation & Vector Tweening:
 
 - Richard Williams' The Animator's Survival Kit and Disney's 12 principles of animation (squash and stretch, slow in/slow out, arcs): easing equations are the standard reference for motion curves
