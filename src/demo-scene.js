@@ -1,0 +1,69 @@
+// A starter scene that exercises the engine:
+//  - Ball: gravity easing plus squash and stretch (Disney principle #1).
+//  - Box: snappy overshoot flips with holds between them, and color changes.
+//  - Floor: a static shape with no keyframes.
+
+import { createScene, createShape } from './scene.js';
+
+const INK = '#2b2f36';
+const OCHRE = '#e8a93b';
+const FLOOR_Y = 460;
+const R = 40;
+
+// One bounce cycle starting at frame `f` (the top of the arc). 24 frames long.
+// The ball's center is lifted by radius * scaleY so its bottom stays on the floor.
+function bounce(f, topY) {
+  const onFloor = (scaleY) => FLOOR_Y - R * scaleY;
+  return [
+    { frame: f, props: { y: topY, scaleX: 1, scaleY: 1 }, ease: 'easeInQuad' }, // falling speeds up
+    { frame: f + 10, props: { y: onFloor(1.15), scaleX: 0.88, scaleY: 1.15 } }, // stretch before impact
+    { frame: f + 12, props: { y: onFloor(0.65), scaleX: 1.35, scaleY: 0.65 } }, // squash on contact
+    { frame: f + 14, props: { y: onFloor(1.12), scaleX: 0.9, scaleY: 1.12 }, ease: 'easeOutQuad' }, // rising slows down
+  ];
+}
+
+// Flip 90 degrees over 8 frames, then hold for 4 frames.
+function flips() {
+  const keys = [];
+  for (let i = 0; i < 4; i++) {
+    const start = i * 12;
+    const fromFill = i % 2 === 0 ? OCHRE : INK;
+    const toFill = i % 2 === 0 ? INK : OCHRE;
+    keys.push({ frame: start, props: { rotation: i * 90, fill: fromFill }, ease: 'easeOutBack' });
+    keys.push({ frame: start + 8, props: { rotation: (i + 1) * 90, fill: toFill } });
+  }
+  return keys;
+}
+
+export function buildDemoScene() {
+  const ball = createShape({
+    id: 'ball',
+    name: 'Ball',
+    type: 'circle',
+    base: { x: 300, radius: R, fill: INK },
+    keyframes: [
+      ...bounce(0, 140),
+      ...bounce(24, 140),
+      // A key one frame past the end, matching frame 0, makes the loop seamless.
+      // It isn't shown on the dope sheet because frames only run 0..47.
+      { frame: 48, props: { y: 140, scaleX: 1, scaleY: 1 } },
+    ],
+  });
+
+  const box = createShape({
+    id: 'box',
+    name: 'Box',
+    type: 'rect',
+    base: { x: 700, y: 300, width: 130, height: 90, cornerRadius: 10 },
+    keyframes: flips(),
+  });
+
+  const floor = createShape({
+    id: 'floor',
+    name: 'Floor',
+    type: 'rect',
+    base: { x: 480, y: FLOOR_Y + 3, width: 960, height: 6, fill: INK },
+  });
+
+  return createScene({ width: 960, height: 540, fps: 24, frameCount: 48, shapes: [floor, ball, box] });
+}

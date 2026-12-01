@@ -1,0 +1,60 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { lerpColor, sampleProperty, sampleShape } from '../src/interpolate.js';
+import { createShape, setKeyframe, removeKeyframe, serializeScene, loadScene, createScene } from '../src/scene.js';
+
+const keys = [
+  { frame: 0, props: { x: 0 }, ease: 'linear' },
+  { frame: 10, props: { x: 100 }, ease: 'linear' },
+];
+
+test('linear interpolation between two keyframes', () => {
+  assert.equal(sampleProperty(keys, 'x', 5), 50);
+});
+
+test('values hold before the first key and after the last', () => {
+  assert.equal(sampleProperty(keys, 'x', -3), 0);
+  assert.equal(sampleProperty(keys, 'x', 25), 100);
+});
+
+test('hold easing keeps the previous value until the next key', () => {
+  const held = [{ ...keys[0], ease: 'hold' }, keys[1]];
+  assert.equal(sampleProperty(held, 'x', 9), 0);
+  assert.equal(sampleProperty(held, 'x', 10), 100);
+});
+
+test('properties are separate tracks', () => {
+  const shape = createShape({
+    base: { y: 7 },
+    keyframes: [
+      { frame: 0, props: { x: 0, rotation: 0 } },
+      { frame: 4, props: { rotation: 40 } },
+      { frame: 10, props: { x: 100 } },
+    ],
+  });
+  const s = sampleShape(shape, 2);
+  assert.equal(s.x, 20); // interpolates 0 -> 10, ignoring the key at frame 4
+  assert.equal(s.rotation, 20);
+  assert.equal(s.y, 7); // never keyed, so it comes from base
+});
+
+test('colors interpolate through RGB', () => {
+  assert.equal(lerpColor('#000000', '#ffffff', 0.5), '#808080');
+  assert.equal(lerpColor('#f00', '#00f', 0), '#ff0000');
+});
+
+test('setKeyframe merges props into an existing key and keeps keys sorted', () => {
+  const shape = createShape({ keyframes: [{ frame: 10, props: { x: 1 } }] });
+  setKeyframe(shape, 4, { x: 0 });
+  setKeyframe(shape, 10, { y: 5 });
+  assert.deepEqual(shape.keyframes.map((k) => k.frame), [4, 10]);
+  assert.deepEqual(shape.keyframes[1].props, { x: 1, y: 5 });
+  assert.equal(removeKeyframe(shape, 4), true);
+  assert.equal(shape.keyframes.length, 1);
+});
+
+test('scenes survive a save and load round trip', () => {
+  const scene = createScene({ shapes: [createShape({ id: 'a', keyframes: keys })] });
+  const copy = loadScene(serializeScene(scene));
+  assert.equal(sampleShape(copy.shapes[0], 5).x, 50);
+});

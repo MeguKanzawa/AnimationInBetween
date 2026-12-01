@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Inbetween</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <header class="topbar">
+      <h1 class="wordmark">Inbetween</h1>
+      <p class="readout">
+        <span id="frame-readout">Frame 1 of 48</span>
+        <span id="time-readout" class="readout-time">0.00 s</span>
+      </p>
+    </header>
+
+    <main class="workspace">
+      <div class="light-table">
+        <div class="pegbar" aria-hidden="true"><span></span><span></span><span></span></div>
+        <canvas id="stage" role="img" aria-label="Animation preview"></canvas>
+      </div>
+
+      <div class="transport" role="toolbar" aria-label="Playback">
+        <div class="transport-group">
+          <button id="prev" type="button" title="Previous frame (Left arrow)">Previous</button>
+          <button id="play" type="button" class="primary" aria-pressed="false" title="Play or pause (Space)">Play</button>
+          <button id="next" type="button" title="Next frame (Right arrow)">Next</button>
+        </div>
+        <div class="transport-group">
+          <label class="check"><input id="onion" type="checkbox" /> Onion skin</label>
+          <label class="check"><input id="loop" type="checkbox" checked /> Loop</label>
+          <label class="field"
+            >Timing
+            <select id="stepping">
+              <option value="1">On ones</option>
+              <option value="2">On twos</option>
+              <option value="3">On threes</option>
+            </select>
+          </label>
+        </div>
+        <button id="export-frame" type="button">Save frame as PNG</button>
+      </div>
+
+      <section class="sheet" aria-label="Dope sheet">
+        <div id="sheet" class="sheet-grid"></div>
+      </section>
+
+      <p class="hint">
+        Space plays and pauses, arrow keys step one frame. Red diamonds are keyframes; click any frame to jump to it.
+      </p>
+    </main>
+
+    <script type="module" src="src/main.js"></script>
+  </body>
+</html>
