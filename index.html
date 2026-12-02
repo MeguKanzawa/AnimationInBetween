@@ -22,9 +22,19 @@
     </header>
 
     <main class="workspace">
-      <div class="light-table">
-        <div class="pegbar" aria-hidden="true"><span></span><span></span><span></span></div>
-        <canvas id="stage" role="img" aria-label="Animation preview"></canvas>
+      <div class="stage-row">
+        <div class="light-table">
+          <div class="pegbar" aria-hidden="true"><span></span><span></span><span></span></div>
+          <canvas id="stage" role="img" aria-label="Animation preview"></canvas>
+        </div>
+
+        <aside class="side-panel" aria-labelledby="curve-title">
+          <header class="panel-header">
+            <h2 id="curve-title" class="panel-title">Easing</h2>
+            <p class="panel-note">Box, segment at the playhead</p>
+          </header>
+          <canvas id="curve" role="img" aria-label="Easing curve for the current segment"></canvas>
+        </aside>
       </div>
 
       <div class="transport" role="toolbar" aria-label="Playback">

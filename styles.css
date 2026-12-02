@@ -144,6 +144,60 @@ body {
   box-shadow: 0 1px 0 var(--desk-edge), 0 10px 30px -18px rgba(20, 30, 45, 0.45);
 }
 
+/* Stage plus side panel. The panel stacks under the stage on narrow screens. */
+.stage-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 1rem;
+  align-items: start;
+}
+
+.side-panel {
+  /* Line the panel up with the paper, not the peg bar above it. */
+  margin-top: 1.75rem;
+  padding: 0.75rem;
+  background: var(--panel);
+  border: 1px solid var(--desk-edge);
+  border-radius: 8px;
+}
+
+.panel-header {
+  margin-bottom: 0.5rem;
+}
+
+.panel-title {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 700;
+}
+
+.panel-note {
+  margin: 0;
+  color: var(--ink-soft);
+  font-size: 0.85rem;
+}
+
+/* The editor sets its own pixel size in JS; this is just the paper behind it. */
+#curve {
+  display: block;
+  background: var(--cell);
+  /* A shadow, not a border: a border would shrink the canvas under border-box
+     sizing, blurring it and shifting handle hit-testing by a pixel. */
+  box-shadow: 0 0 0 1px var(--cell-line);
+  border-radius: 4px;
+  touch-action: none; /* keep touch drags on the handles from scrolling the page */
+}
+
+@media (max-width: 860px) {
+  .stage-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .side-panel {
+    margin-top: 0;
+    justify-self: start;
+  }
+}
+
 /* Transport */
 .transport {
   display: flex;
