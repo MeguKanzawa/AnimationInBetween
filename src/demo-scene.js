@@ -65,5 +65,16 @@ export function buildDemoScene() {
     base: { x: 480, y: FLOOR_Y + 3, width: 960, height: 6, fill: INK },
   });
 
-  return createScene({ width: 960, height: 540, fps: 24, frameCount: 48, shapes: [floor, ball, box] });
+  const drop = createShape({
+    id: 'drop',
+    name: 'Drop',
+    type: 'rect',
+    base: { x: 480, width: 60, height: 60, cornerRadius: 6, fill: OCHRE },
+    keyframes: [
+      { frame: 0, props: { y: 80 }, ease: 'easeOutBounce' },
+      { frame: 24, props: { y: FLOOR_Y - 30 } }, // rests on the floor (half its height above it)
+    ],
+  });
+
+  return createScene({ width: 960, height: 540, fps: 24, frameCount: 48, shapes: [floor, ball, box, drop] });
 }

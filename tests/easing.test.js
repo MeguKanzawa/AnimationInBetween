@@ -21,6 +21,14 @@ test('easeOutBack overshoots past 1 before settling', () => {
   assert.ok(easings.easeOutBack(0.7) > 1);
 });
 
+test('easeOutBounce never goes above the target or below the start', () => {
+  for (let i = 0; i <= 1000; i++) {
+    const t = i / 1000;
+    const v = easings.easeOutBounce(t);
+    assert.ok(v >= 0 && v <= 1 + 1e-9, `t = ${t} gave ${v}`);
+  }
+});
+
 test('cubicBezier(0, 0, 1, 1) behaves like linear', () => {
   const ease = cubicBezier(0, 0, 1, 1);
   for (const t of [0.1, 0.33, 0.5, 0.9]) close(ease(t), t, 1e-3);

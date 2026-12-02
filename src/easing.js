@@ -22,6 +22,16 @@ export const easings = {
     return 1 + c3 * Math.pow(t - 1, 3) + c1 * Math.pow(t - 1, 2);
   },
 
+  // from Robert Penner (piecewise quad function)
+  easeOutBounce: (t) => {
+    const c1 = 7.5625
+    const c2 = 2.75
+    if (t < 1/c2) { return c1 * t**2 } 
+    if (t < 2/c2) { return c1 * (t - 1.5/c2) ** 2 + 0.75}
+    if (t < 2.5/c2) { return c1 * (t - 2.25/c2) ** 2 + 0.9375}
+    return c1 * (t - 2.625/c2) ** 2 + 0.984375
+  },
+
   // Hold: stay on the previous value until the next keyframe, then jump.
   // This is how stepped / "pose to pose" previews work.
   hold: () => 0,
