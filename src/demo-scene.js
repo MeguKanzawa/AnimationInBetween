@@ -7,6 +7,7 @@ import { createScene, createShape } from './scene.js';
 
 const INK = '#2b2f36';
 const OCHRE = '#e8a93b';
+const BLUE = '#3e9ccc';
 const FLOOR_Y = 460;
 const R = 40;
 
@@ -69,7 +70,7 @@ export function buildDemoScene() {
     id: 'drop',
     name: 'Drop',
     type: 'rect',
-    base: { x: 480, width: 60, height: 60, cornerRadius: 6, fill: OCHRE },
+    base: { x: 480, width: 60, height: 60, cornerRadius: 6, fill: BLUE },
     keyframes: [
       { frame: 0, props: { y: 80 }, ease: 'easeOutBounce' },
       { frame: 24, props: { y: FLOOR_Y - 30 } }, // rests on the floor (half its height above it)
