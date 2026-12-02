@@ -2,7 +2,8 @@ import { buildDemoScene } from './demo-scene.js';
 import { drawScene } from './renderer.js';
 import { Playback } from './playback.js';
 import { createDopeSheet } from './dopesheet.js';
-import { setKeyframe, removeKeyframe, serializeScene, loadScene } from './scene.js';
+import { setKeyframe, removeKeyframe, serializeScene, loadScene, findSegment } from './scene.js';
+import { createCurveEditor } from './curve-editor.js';
 
 const scene = buildDemoScene();
 
@@ -45,12 +46,41 @@ const sheet = createDopeSheet($('sheet'), scene, {
   },
 });
 
+// which shape the curve editor shows (dropdown is hardcoded)
+const curveShape = scene.shapes.find((s) => s.id == 'box');
+let seg = null;
+
+// Per-property eases like { x: 'linear', default: 'easeInQuad' }: the editor edits `default`.
+const isPerProperty = (e) => e && typeof e === 'object' && !Array.isArray(e);
+const readEase = (key) => (isPerProperty(key.ease) ? key.ease.default ?? 'linear' : key.ease);
+function writeEase(key, value) {
+  key.ease = isPerProperty(key.ease) ? { ...key.ease, default: value } : value;
+}
+
+// editor --> scene: user dragged a handle
+const editor = createCurveEditor(document.getElementById('curve'), {
+  onChange: (ease) => {
+    if (!seg) return;
+    playback.pause(); // editing while playing would hop between segments mid-drag
+    writeEase(seg.from, ease); 
+    render();
+  }
+});
+
+// scene --> editor: shows segment under playhead
+function syncCurveEditor() {
+  seg = findSegment(curveShape, playback.frame);
+  if (seg) editor.set(readEase(seg.from), seg.to.frame - seg.from.frame);
+  else editor.set('linear', 0); // past the last key, or a shape with no keys
+}
+
 function render() {
   const f = playback.frame;
   drawScene(ctx, scene, shownFrame(f), { onionSkin: ui.onion.checked, onionStep: stepping });
   sheet.setCurrent(f);
   ui.frameReadout.textContent = `Frame ${f + 1} of ${scene.frameCount}`;
   ui.timeReadout.textContent = `${(f / scene.fps).toFixed(2)} s`;
+  syncCurveEditor();
 }
 
 // Saves the current frame at the scene's native size, without onion skins.

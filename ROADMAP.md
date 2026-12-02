@@ -12,13 +12,22 @@ What exists: keyframe engine with per-property tracks, easing library including 
 
 **Your first week:** read every file in `src/` (they're short and commented), run the tests, and do the three exercises in the README. You should be able to explain how `sampleProperty` works without looking.
 
+- [ x ] **Make the ball travel.** In `demo-scene.js`, give the ball `x` keyframes so it moves right as it bounces, and make the second bounce lower than the first. Then decide what to do about the loop (stop looping, or bring it back).
+- [ x ] **Add an easing.** Add `easeOutBounce` to `easing.js`, write a test for it, then use it on the box.
+- [ x ] **Experiment from the console.** Open dev tools and try:
+   ```js
+   const ball = inbetween.scene.shapes[1];
+   inbetween.setKeyframe(ball, 30, { fill: '#3e9ccc' });
+   inbetween.refresh();
+   ```
+
 ---
 
 ## Milestone 1: engine depth (1 to 2 weeks)
 
 Make the interpolation engine something you'd trust.
 
-- [ ] Easing curve editor: a small canvas where you drag two bézier handles and see the curve, like the one in browser dev tools. Store it as `ease: [x1, y1, x2, y2]` (already supported by `resolveEasing`).
+- [ x ] Easing curve editor: a small canvas where you drag two bézier handles and see the curve, like the one in browser dev tools. Store it as `ease: [x1, y1, x2, y2]` (already supported by `resolveEasing`).
 - [ ] Shortest-path rotation option (so 350° to 10° turns 20°, not 340°).
 - [ ] Perceptual color interpolation in OKLab instead of RGB. Compare the two side by side; RGB goes muddy in the middle.
 - [ ] More tests: edge cases like two keys on the same frame, a single key, negative frames.

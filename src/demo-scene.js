@@ -30,7 +30,7 @@ function flips() {
     const start = i * 12;
     const fromFill = i % 2 === 0 ? OCHRE : INK;
     const toFill = i % 2 === 0 ? INK : OCHRE;
-    keys.push({ frame: start, props: { rotation: i * 90, fill: fromFill }, ease: 'easeOutBack' });
+    keys.push({ frame: start, props: { rotation: i * 90, fill: fromFill }, ease: [0.34, 1.56, 0.64, 1] });
     keys.push({ frame: start + 8, props: { rotation: (i + 1) * 90, fill: toFill } });
   }
   return keys;

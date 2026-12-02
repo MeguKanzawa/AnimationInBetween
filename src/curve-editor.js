@@ -80,16 +80,49 @@ export function createCurveEditor(canvas, { onChange = () => {}, width = 240, he
       ctx.stroke();
     }
 
-    // TODO 1: draw the curve itself.
+    // TODO 1: Drawing Curve Itself
     //   const fn = resolveEasing(ease);
     //   Sample t from 0 to 1 in ~100 steps, convert { x: t, y: fn(t) } with px(),
     //   and connect the points with moveTo / lineTo.
     //   Because it uses resolveEasing, named easings like 'easeOutBounce' draw too.
 
-    // TODO 2: draw the frame dots.
+    
+    const fn = resolveEasing(ease);
+    // canvas cant read CSS variables directly, but canvas 
+    // elemss inherit the page's text color from body that is 
+    // set to var(--ink)
+    const ink = getComputedStyle(canvas).color;
+    const STEPS = 100;
+    ctx.strokeStyle = ink;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+
+    for (let i = 0; i <= STEPS; i++) {
+        const t = i / STEPS;
+        const p = px({x: t, y: fn(t)});
+        if (i === 0) {
+            ctx.moveTo(p.x, p.y);
+        } else {
+            ctx.lineTo(p.x, p.y);
+        }
+    }
+    ctx.stroke();
+
+    // TODO 2: Drawming Frame Dots
     //   If frames > 0, draw a small dot at t = i / frames for i = 0..frames.
     //   These are the only values the animation ever shows. Try it on easeOutBounce
     //   over 8 frames and you'll see exactly why the bounce disappeared.
+
+    if (frames > 0) {
+        ctx.fillStyle = ink;
+        for (let i = 0; i <= frames; i++) {
+            const t = i / frames;
+            const p = px({x: t, y: fn(t)});
+            ctx.beginPath();
+            ctx.arc(p.x, p.y, 3.5, 0, Math.PI * 2);
+            ctx.fill();
+        }
+    }
 
     if (isBezier()) {
       // Handle arms from the curve's endpoints to each handle.
