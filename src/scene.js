@@ -82,3 +82,17 @@ export function loadScene(json) {
   const data = typeof json === 'string' ? JSON.parse(json) : json;
   return createScene({ ...data, shapes: (data.shapes ?? []).map(createShape) });
 }
+
+export function findSegment(shape, frame) {
+  let from = null;
+  let to = null;
+  for (const key of shape.keyframes) {
+    if (key.frame <= frame) from = key;
+    else {
+      to = key;
+      break;
+    }
+  }
+  if (from === null || to === null) { return null }
+  return {from, to} 
+}
