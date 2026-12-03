@@ -28,7 +28,7 @@ What exists: keyframe engine with per-property tracks, easing library including 
 Make the interpolation engine something you'd trust.
 
 - [ x ] Easing curve editor: a small canvas where you drag two bézier handles and see the curve, like the one in browser dev tools. Store it as `ease: [x1, y1, x2, y2]` (already supported by `resolveEasing`).
-- [ ] Shortest-path rotation option (so 350° to 10° turns 20°, not 340°).
+- [ x ] Shortest-path rotation option (so 350° to 10° turns 20°, not 340°).
 - [ ] Perceptual color interpolation in OKLab instead of RGB. Compare the two side by side; RGB goes muddy in the middle.
 - [ ] More tests: edge cases like two keys on the same frame, a single key, negative frames.
 

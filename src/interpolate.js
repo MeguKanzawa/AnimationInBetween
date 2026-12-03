@@ -13,6 +13,8 @@ import { resolveEasing } from './easing.js';
 // The ball's bounce and the box's rotation both go through it. Colors use it too, 
 // but only indirectly, one channel at a time.
 export const lerp = (a, b, t) => a + (b - a) * t;
+export const angleDelta = (a, b) => ((b - a) % 360 + 540) % 360 - 180;
+export const shortcutRotation = (a, b, t) => a + angleDelta(a, b) * t;
 
 // It takes a hex string like "#e8a93b" (or the short form "#f00") and 
 // returns an array of three numbers from 0 to 255, like [232, 169, 59]. 
@@ -74,7 +76,7 @@ function easeFor(key, prop) {
 // The if statements handle edge cases rather than errors: if no keyframe sets the property, 
 // it returns undefined; before the first key it holds the first value; after the last key 
 // it holds the last value. Only then does it compute t, apply prev's easing, and call interpolateValue.
-export function sampleProperty(keyframes, prop, frame) {
+export function sampleProperty(keyframes, prop, frame, rotationMode='default') {
   let prev = null;
   let next = null;
   for (const key of keyframes) {
@@ -93,6 +95,7 @@ export function sampleProperty(keyframes, prop, frame) {
   const t = (frame - prev.frame) / (next.frame - prev.frame);
   // The easing lives on the keyframe where a segment starts.
   const eased = resolveEasing(easeFor(prev, prop))(t);
+  if (prop === 'rotation' && rotationMode === 'short') return shortcutRotation(prev.props[prop], next.props[prop], eased);
   return interpolateValue(prev.props[prop], next.props[prop], eased);
 }
 
@@ -113,7 +116,7 @@ export function keyedProperties(keyframes) {
 export function sampleShape(shape, frame) {
   const state = { ...shape.base };
   for (const prop of keyedProperties(shape.keyframes)) {
-    const value = sampleProperty(shape.keyframes, prop, frame);
+    const value = sampleProperty(shape.keyframes, prop, frame, shape.base.rotationMode);
     if (value !== undefined) state[prop] = value;
   }
   return state;

@@ -41,7 +41,7 @@ export function buildDemoScene() {
     id: 'ball',
     name: 'Ball',
     type: 'circle',
-    base: { radius: R, fill: INK },
+    base: { radius: R, fill: INK},
     keyframes: [
       ...bounce(0, 225, 300, 140),
       ...bounce(24, 225, 150, 70),
@@ -63,19 +63,32 @@ export function buildDemoScene() {
     id: 'floor',
     name: 'Floor',
     type: 'rect',
-    base: { x: 480, y: FLOOR_Y + 3, width: 960, height: 6, fill: INK },
+    base: { x: 480, y: FLOOR_Y + 3, width: 960, height: 6, fill: INK},
   });
 
   const drop = createShape({
     id: 'drop',
     name: 'Drop',
     type: 'rect',
-    base: { x: 480, width: 60, height: 60, cornerRadius: 6, fill: BLUE },
+    base: { x: 480, width: 60, height: 60, cornerRadius: 6, fill: BLUE},
     keyframes: [
       { frame: 0, props: { y: 80 }, ease: 'easeOutBounce' },
       { frame: 24, props: { y: FLOOR_Y - 30 } }, // rests on the floor (half its height above it)
     ],
   });
 
-  return createScene({ width: 960, height: 540, fps: 24, frameCount: 48, shapes: [floor, ball, box, drop] });
+  // Swings between 330° and 30°. The short way is 60°; the long way is 300°.
+  const needle = createShape({
+    id: 'needle',
+    name: 'Needle',
+    type: 'rect',
+    base: { x: 860, y: 150, width: 12, height: 120, cornerRadius: 6, fill: INK, rotationMode: 'short' },
+    keyframes: [
+      { frame: 0, props: { rotation: 330 }, ease: 'easeInOutCubic' },
+      { frame: 24, props: { rotation: 30 }, ease: 'easeInOutCubic' },
+      { frame: 48, props: { rotation: 330 } }, // matches frame 0 for a seamless loop
+    ],
+  });
+
+  return createScene({ width: 960, height: 540, fps: 24, frameCount: 48, shapes: [floor, ball, box, drop, needle] });
 }

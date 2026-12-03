@@ -81,3 +81,13 @@ test('findSegment returns the keys on either side of a frame', () => {
   assert.equal(findSegment(shape, 10).from.frame, 10); // on a key, the segment starts there
   assert.equal(findSegment(shape, 25), null); // after the last key theres nothing to ease
 })
+
+test('short rotation mode takes the short way around', () => {
+  const keys = [
+    { frame: 0, props: { rotation: 350, x: 0 } },
+    { frame: 10, props: { rotation: 10, x: 100 } },
+  ];
+  assert.equal(sampleProperty(keys, 'rotation', 5, 'short') % 360, 0); // 350° + 10° = 360°, same as 0°
+  assert.equal(sampleProperty(keys, 'rotation', 5), 180); // default mode goes the long way
+  assert.equal(sampleProperty(keys, 'x', 5, 'short'), 50); // other properties aren't affected
+});
