@@ -68,12 +68,38 @@ test('a keyframe can ease each property differently', () => {
   assert.equal(sampleProperty(keys, 'y', 5), 25); // eased in
 });
 
+test('when two keys share a frame, the later one wins', () => {
+  const keys = [
+    { frame: 0, props: { x: 0}},
+    { frame: 0, props: { x: 100}},
+    { frame: 10, props: { x: 200}},
+  ];
+  assert.equal(sampleProperty(keys, 'x', 5), 150);
+});
+
+test('handles single key', () => {
+  const keys = [
+    { frame: 0, props: { x: 42 }},
+  ];
+  assert.equal(sampleProperty(keys, 'x', 5), 42);
+});
+
+test('handles negative keys', () => {
+  const keys = [
+    { frame: -10, props: { x: 0 }},
+    { frame: 10, props: { x: 100 }},
+  ];
+  assert.equal(sampleProperty(keys, 'x', -15), 0);
+  assert.equal(sampleProperty(keys, 'x', -5), 25);
+  assert.equal(sampleProperty(keys, 'x', 0), 50);
+});
+
 test('findSegment returns the keys on either side of a frame', () => {
   const shape = createShape({
     keyframes: [
-      {frame: 0, props: {x:0}},
-      {frame: 10, props: {x:1}},
-      {frame: 20, props: {x:2}},
+      {frame: 0, props: { x: 0 }},
+      {frame: 10, props: { x: 1 }},
+      {frame: 20, props: { x: 2 }},
     ]
   })
   assert.equal(findSegment(shape, 12).from.frame, 10);
