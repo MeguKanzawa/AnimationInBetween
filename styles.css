@@ -188,6 +188,36 @@ body {
   touch-action: none; /* keep touch drags on the handles from scrolling the page */
 }
 
+.timing-field {
+  display: block;
+  margin-top: 0.75rem;
+  margin-bottom: 0.25rem;
+  font-weight: 600;
+}
+
+.timing-input {
+  display: block;
+  width: 100%;
+  min-height: 2.25rem;
+  padding: 0.2rem 0.5rem;
+  font: inherit;
+  font-size: 0.9rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+  background: var(--cell);
+  border: 1px solid var(--desk-edge);
+  border-radius: 6px;
+}
+
+.timing-input[aria-invalid="true"] {
+  border-color: var(--key);
+}
+
+.timing-input:disabled {
+  color: var(--ink-soft);
+  cursor: not-allowed;
+}
+
 @media (max-width: 860px) {
   .stage-row {
     grid-template-columns: minmax(0, 1fr);

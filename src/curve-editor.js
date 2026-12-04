@@ -7,8 +7,9 @@
 import { resolveEasing } from './easing.js';
 
 // Vertical room below 0 and above 1, so overshooting curves (easeOutBack) stay visible.
-export const Y_MIN = -0.5;
-export const Y_MAX = 1.5;
+// Wide enough for common CSS "back" curves like cubic-bezier(0.68, -0.6, 0.32, 1.6).
+export const Y_MIN = -0.75;
+export const Y_MAX = 1.75;
 
 // Curve space has t going right and progress going up.
 // Canvas space has pixels going right and DOWN, so y gets flipped.

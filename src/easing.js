@@ -83,3 +83,42 @@ export function resolveEasing(ease) {
 }
 
 export const easingNames = Object.keys(easings);
+
+// CSS timing keywords and their exact cubic-bezier values, from the CSS Easing spec.
+export const CSS_TIMINGS = {
+  linear: [0, 0, 1, 1],
+  ease: [0.25, 0.1, 0.25, 1],
+  'ease-in': [0.42, 0, 1, 1],
+  'ease-out': [0, 0, 0.58, 1],
+  'ease-in-out': [0.42, 0, 0.58, 1],
+};
+
+// Turns CSS timing text into a bezier array, or null if it isn't valid.
+// Accepts a keyword ("ease-in"), "cubic-bezier(a, b, c, d)", or bare "a, b, c, d".
+export function parseTiming(timingText) {
+  if (typeof timingText !== 'string') return null;
+  const text = timingText.trim().toLowerCase();
+
+  // Return a copy, so editing a keyframe's ease can never change this table.
+  if (text in CSS_TIMINGS) return [...CSS_TIMINGS[text]];
+
+  const wrapped = text.match(/^cubic-bezier\((.*)\)$/);
+  const parts = (wrapped ? wrapped[1] : text).split(',').map((s) => s.trim());
+  if (parts.length !== 4) return null;
+  // Number('') is 0, so empty parts like "0.4,,0.6,1" have to be rejected by hand.
+  if (parts.some((s) => s === '')) return null;
+
+  const nums = parts.map(Number);
+  if (!nums.every(Number.isFinite)) return null;
+  // x is time, so it must stay in 0..1 (CSS rejects it otherwise). y may overshoot.
+  const [x1, , x2] = nums;
+  if (x1 < 0 || x1 > 1 || x2 < 0 || x2 > 1) return null;
+  return nums;
+}
+
+// The reverse, for showing a keyframe's ease as text: arrays become cubic-bezier(...),
+// names (like 'easeOutBounce') are shown as they are.
+export function formatTiming(ease) {
+  if (Array.isArray(ease)) return `cubic-bezier(${ease.map((v) => +v.toFixed(2)).join(', ')})`;
+  return String(ease ?? '');
+}

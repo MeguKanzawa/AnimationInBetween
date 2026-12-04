@@ -4,6 +4,7 @@ import { Playback } from './playback.js';
 import { createDopeSheet } from './dopesheet.js';
 import { setKeyframe, removeKeyframe, serializeScene, loadScene, findSegment } from './scene.js';
 import { createCurveEditor } from './curve-editor.js';
+import { parseTiming, formatTiming } from './easing.js';
 
 const scene = buildDemoScene();
 
@@ -62,16 +63,43 @@ const editor = createCurveEditor(document.getElementById('curve'), {
   onChange: (ease) => {
     if (!seg) return;
     playback.pause(); // editing while playing would hop between segments mid-drag
-    writeEase(seg.from, ease); 
+    writeEase(seg.from, ease);
     render();
-  }
+  },
 });
 
-// scene --> editor: shows segment under playhead
+// timing text --> scene: user typed or pasted a CSS timing and pressed Enter (or left the field)
+const timingInput = $('timing-editor');
+timingInput.addEventListener('change', () => {
+  if (!seg) return;
+  const text = timingInput.value.trim();
+  // Unchanged named ease (like 'easeOutBounce'): nothing to do, and not an error.
+  if (text === readEase(seg.from)) {
+    timingInput.removeAttribute('aria-invalid');
+    return;
+  }
+  const value = parseTiming(text);
+  if (!value) {
+    timingInput.setAttribute('aria-invalid', 'true');
+    return;
+  }
+  timingInput.removeAttribute('aria-invalid');
+  playback.pause();
+  writeEase(seg.from, value);
+  render(); // render -> syncCurveEditor redraws the curve with the new value
+});
+
+// scene --> editor and timing text: shows the segment under the playhead
 function syncCurveEditor() {
   seg = findSegment(curveShape, playback.frame);
   if (seg) editor.set(readEase(seg.from), seg.to.frame - seg.from.frame);
   else editor.set('linear', 0); // past the last key, or a shape with no keys
+
+  // Don't overwrite the text while someone is typing in it (this runs every frame during playback).
+  if (document.activeElement === timingInput) return;
+  timingInput.disabled = !seg;
+  timingInput.value = seg ? formatTiming(readEase(seg.from)) : '';
+  timingInput.removeAttribute('aria-invalid');
 }
 
 function render() {
