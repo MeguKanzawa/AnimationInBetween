@@ -5,6 +5,7 @@ import { createDopeSheet } from './dopesheet.js';
 import { setKeyframe, removeKeyframe, serializeScene, loadScene, findSegment } from './scene.js';
 import { createCurveEditor } from './curve-editor.js';
 import { parseTiming, formatTiming } from './easing.js';
+import { hitTest } from './hittest.js';
 
 const scene = buildDemoScene();
 
@@ -33,6 +34,9 @@ function sizeCanvas() {
 // "On twos" holds each drawing for 2 frames, which is how much hand-drawn anime is timed.
 let stepping = 1;
 const shownFrame = (f) => Math.floor(f / stepping) * stepping;
+
+// The shape picked on the stage, by id (ids survive save and load; object references don't).
+let selectedId = null;
 
 const playback = new Playback({ fps: scene.fps, frameCount: scene.frameCount, onFrame: render });
 playback.onStateChange = (playing) => {
@@ -104,7 +108,7 @@ function syncCurveEditor() {
 
 function render() {
   const f = playback.frame;
-  drawScene(ctx, scene, shownFrame(f), { onionSkin: ui.onion.checked, onionStep: stepping });
+  drawScene(ctx, scene, shownFrame(f), { onionSkin: ui.onion.checked, onionStep: stepping, selectedId });
   sheet.setCurrent(f);
   ui.frameReadout.textContent = `Frame ${f + 1} of ${scene.frameCount}`;
   ui.timeReadout.textContent = `${(f / scene.fps).toFixed(2)} s`;
@@ -154,6 +158,21 @@ window.addEventListener('keydown', (e) => {
   } else if (e.key === 'Home') {
     playback.seek(0);
   }
+});
+
+// Click a shape on the stage to select it; click empty paper to deselect.
+canvas.addEventListener('pointerdown', (e) => {
+  // The stage shows 960 scene units at whatever width CSS gives it, so convert
+  // from CSS pixels to scene units (not canvas.width, which is device pixels).
+  const rect = canvas.getBoundingClientRect();
+  const point = {
+    x: ((e.clientX - rect.left) * scene.width) / rect.width,
+    y: ((e.clientY - rect.top) * scene.height) / rect.height,
+  };
+  // shownFrame, so "on twos" hits what's actually on screen.
+  const hit = hitTest(scene, shownFrame(playback.frame), point);
+  selectedId = hit?.id ?? null;
+  render();
 });
 
 window.addEventListener('resize', () => {
