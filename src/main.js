@@ -6,8 +6,14 @@ import { setKeyframe, removeKeyframe, serializeScene, loadScene, findSegment } f
 import { createCurveEditor } from './curve-editor.js';
 import { parseTiming, formatTiming } from './easing.js';
 import { hitTest } from './hittest.js';
+import { createHistory } from './history.js';
+import { editShape, snapshotEdit, copyKeyframes } from './commands.js';
 
 const scene = buildDemoScene();
+
+// Undo/redo for scene edits. Not called `history`: that name is already the browser's
+// page history (window.history), so a typo or missing declaration would silently hit it.
+const edits = createHistory();
 
 const $ = (id) => document.getElementById(id);
 const canvas = $('stage');
@@ -20,6 +26,8 @@ const ui = {
   stepping: $('stepping'),
   loop: $('loop'),
   exportFrame: $('export-frame'),
+  undo: $('undo'),
+  redo: $('redo'),
   frameReadout: $('frame-readout'),
   timeReadout: $('time-readout'),
 };
@@ -51,9 +59,15 @@ const sheet = createDopeSheet($('sheet'), scene, {
   },
 });
 
-// which shape the curve editor shows (dropdown is hardcoded)
-const curveShape = scene.shapes.find((s) => s.id == 'box');
+// Which shape the curve editor shows (hardcoded for now). `let`, because loading a scene
+// replaces the shape objects, so this has to be looked up again (see inbetween.load).
+const findCurveShape = () => scene.shapes.find((s) => s.id === 'box') ?? null;
+let curveShape = findCurveShape();
 let seg = null;
+
+// While a curve handle is being dragged: the shape's keyframes from before the drag,
+// and the segment's start frame (where undo will move the playhead back to).
+let drag = null;
 
 // Per-property eases like { x: 'linear', default: 'easeInQuad' }: the editor edits `default`.
 const isPerProperty = (e) => e && typeof e === 'object' && !Array.isArray(e);
@@ -62,13 +76,28 @@ function writeEase(key, value) {
   key.ease = isPerProperty(key.ease) ? { ...key.ease, default: value } : value;
 }
 
-// editor --> scene: user dragged a handle
+// editor --> scene: user dragged a handle. The scene updates live on every move, and the
+// whole drag becomes ONE undo step when it ends (not one per pixel).
 const editor = createCurveEditor(document.getElementById('curve'), {
   onChange: (ease) => {
     if (!seg) return;
     playback.pause(); // editing while playing would hop between segments mid-drag
+    // First move of this drag: snapshot before writing anything.
+    if (!drag) drag = { before: copyKeyframes(curveShape.keyframes), frame: seg.from.frame };
     writeEase(seg.from, ease);
     render();
+  },
+  onChangeEnd: () => {
+    if (!drag) return;
+    const { before, frame } = drag;
+    drag = null;
+    // Dragged away and back to the same spot: nothing changed, so nothing to undo.
+    if (JSON.stringify(before) === JSON.stringify(curveShape.keyframes)) return;
+    // record, not run: the edit already happened live during the drag.
+    const cmd = snapshotEdit(scene, curveShape.id, 'Drag easing', before, curveShape.keyframes);
+    cmd.frame = frame;
+    edits.record(cmd);
+    render(); // enables the Undo button
   },
 });
 
@@ -89,13 +118,20 @@ timingInput.addEventListener('change', () => {
   }
   timingInput.removeAttribute('aria-invalid');
   playback.pause();
-  writeEase(seg.from, value);
+  // Through the history so it can be undone. The key is found by frame inside the edit,
+  // because undo swaps in fresh key objects and seg.from may be an old one by then.
+  const frame = seg.from.frame;
+  const cmd = editShape(scene, curveShape.id, 'Change easing', (shape) => {
+    writeEase(shape.keyframes.find((k) => k.frame === frame), value);
+  });
+  cmd.frame = frame; // where undo moves the playhead back to
+  edits.run(cmd);
   render(); // render -> syncCurveEditor redraws the curve with the new value
 });
 
 // scene --> editor and timing text: shows the segment under the playhead
 function syncCurveEditor() {
-  seg = findSegment(curveShape, playback.frame);
+  seg = curveShape ? findSegment(curveShape, playback.frame) : null;
   if (seg) editor.set(readEase(seg.from), seg.to.frame - seg.from.frame);
   else editor.set('linear', 0); // past the last key, or a shape with no keys
 
@@ -113,6 +149,9 @@ function render() {
   ui.frameReadout.textContent = `Frame ${f + 1} of ${scene.frameCount}`;
   ui.timeReadout.textContent = `${(f / scene.fps).toFixed(2)} s`;
   syncCurveEditor();
+  // Scene -> UI, like everything else here: grey out when there's nothing to undo or redo.
+  ui.undo.disabled = !edits.canUndo;
+  ui.redo.disabled = !edits.canRedo;
 }
 
 // Saves the current frame at the scene's native size, without onion skins.
@@ -141,8 +180,36 @@ ui.stepping.addEventListener('change', () => {
 });
 ui.exportFrame.addEventListener('click', exportFrame);
 
+// Undo and redo, shared by the keyboard shortcuts and the buttons. Always the one `edits`
+// history: a new createHistory() would be empty. Undo can add or remove keys, so the dope
+// sheet is rebuilt, not just redrawn. Returns early when there was nothing to do.
+function undo() {
+  if (drag) return; // mid-drag, the drag's "before" snapshot would no longer match
+  refreshAfterEdit(edits.undo());
+}
+function redo() {
+  if (drag) return;
+  refreshAfterEdit(edits.redo());
+}
+function refreshAfterEdit(cmd) {
+  if (!cmd) return;
+  sheet.rebuild();
+  // Jump to the edited segment, so the change you just undid is the one on screen
+  // (otherwise the curve editor may be showing a different segment and nothing seems to happen).
+  if (cmd.frame !== undefined && cmd.frame !== playback.frame) {
+    playback.pause();
+    playback.seek(cmd.frame); // seek renders
+  } else {
+    render(); // also updates the buttons' disabled state
+  }
+}
+ui.undo.addEventListener('click', undo);
+ui.redo.addEventListener('click', redo);
+
 window.addEventListener('keydown', (e) => {
   const inControl = e.target.closest('input, select, textarea');
+  const undoKey = (e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'z';
+  const redoKey = ((e.ctrlKey || e.metaKey) && e.shiftKey && !e.altKey && e.key.toLowerCase() === 'z') || ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y');
   if (e.code === 'Space') {
     if (inControl || e.target.closest('button')) return; // let focused controls handle Space
     e.preventDefault();
@@ -157,6 +224,12 @@ window.addEventListener('keydown', (e) => {
     playback.step(1);
   } else if (e.key === 'Home') {
     playback.seek(0);
+  } else if (undoKey) {
+    e.preventDefault();
+    undo();
+  } else if (redoKey) {
+    e.preventDefault();
+    redo();
   }
 });
 
@@ -189,11 +262,17 @@ render();
 //   copy(inbetween.save())   // copies the scene JSON to your clipboard
 window.inbetween = {
   scene,
+  edits,
   setKeyframe,
   removeKeyframe,
   save: () => serializeScene(scene),
   load(json) {
     Object.assign(scene, loadScene(json)); // keep the same object so every module sees the update
+    // Old commands point at the old scene's keys; undoing one now would paste them into this scene.
+    edits.clear();
+    drag = null;
+    curveShape = findCurveShape(); // the old shape object is gone
+    if (!scene.shapes.some((s) => s.id === selectedId)) selectedId = null;
     playback.fps = scene.fps;
     playback.frameCount = scene.frameCount;
     sizeCanvas();

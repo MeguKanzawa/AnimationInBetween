@@ -261,8 +261,13 @@ button {
   cursor: pointer;
 }
 
-button:not(.frame-btn):hover {
+button:not(.frame-btn):not(:disabled):hover {
   border-color: var(--ink-soft);
+}
+
+button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
 }
 
 button.primary {

@@ -45,7 +45,13 @@ export function hitHandle(point, handlePixels, radius = 10) {
   return handlePixels.findIndex((h) => Math.hypot(h.x - point.x, h.y - point.y) <= radius);
 }
 
-export function createCurveEditor(canvas, { onChange = () => {}, width = 240, height = 320 } = {}) {
+// onChange(ease) fires on every move while a handle is dragged (for live preview).
+// onChangeEnd(ease) fires once when that drag ends, so the caller can record one undo step.
+// The editor knows nothing about scenes or history; it only reports what the user did.
+export function createCurveEditor(
+  canvas,
+  { onChange = () => {}, onChangeEnd = () => {}, width = 240, height = 320 } = {},
+) {
   const PAD = 18;
   const ctx = canvas.getContext('2d');
   const dpr = window.devicePixelRatio || 1;
@@ -57,6 +63,7 @@ export function createCurveEditor(canvas, { onChange = () => {}, width = 240, he
   let ease = [0.25, 0.1, 0.25, 1]; // CSS "ease"
   let frames = 0; // length of the segment being edited, for the frame dots
   let dragging = -1;
+  let moved = false; // a click on a handle without moving it isn't an edit
 
   const isBezier = () => Array.isArray(ease);
   const handles = () => [
@@ -155,6 +162,7 @@ export function createCurveEditor(canvas, { onChange = () => {}, width = 240, he
   canvas.addEventListener('pointerdown', (e) => {
     if (!isBezier()) return;
     dragging = hitHandle(pointerPos(e), handles().map(px));
+    moved = false;
     if (dragging >= 0) canvas.setPointerCapture(e.pointerId); // keep receiving moves outside the canvas
   });
 
@@ -165,11 +173,17 @@ export function createCurveEditor(canvas, { onChange = () => {}, width = 240, he
     next[dragging * 2] = p.x;
     next[dragging * 2 + 1] = p.y;
     ease = next;
+    moved = true;
     draw();
     onChange(ease);
   });
 
-  const endDrag = () => (dragging = -1);
+  function endDrag() {
+    const wasEdit = dragging >= 0 && moved;
+    dragging = -1;
+    moved = false;
+    if (wasEdit) onChangeEnd(ease);
+  }
   canvas.addEventListener('pointerup', endDrag);
   canvas.addEventListener('pointercancel', endDrag);
 

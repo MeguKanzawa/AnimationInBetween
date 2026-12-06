@@ -94,5 +94,5 @@ export function findSegment(shape, frame) {
     }
   }
   if (from === null || to === null) { return null }
-  return {from, to} 
+  return {from, to}
 }
