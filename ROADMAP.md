@@ -41,10 +41,10 @@ Make the interpolation engine something you'd trust.
 Right now scenes are made in code. This milestone makes the tool usable by someone who isn't you. This is the biggest UI chunk and the part most front-end interviewers will care about.
 
 - [ x ] Click a shape on the canvas to select it (hit-testing: transform the mouse point into the shape's local space).
+- [ x ] Undo and redo. Use the command pattern: every edit is an object with `do()` and `undo()`.
 - [ ] Drag to move, with handles for scale and rotation. Moving a shape sets a keyframe on the current frame (auto-key).
 - [ ] Properties panel: edit x, y, scale, rotation, fill, ease for the selected keyframe.
 - [ ] Add and delete shapes and keyframes; drag keyframe diamonds along the dope sheet to retime.
-- [ ] Undo and redo. Use the command pattern: every edit is an object with `do()` and `undo()`.
 - [ ] Save and load `.json` files (the data model already serializes).
 
 **Done when:** a friend can animate a bouncing ball from an empty scene without help.
