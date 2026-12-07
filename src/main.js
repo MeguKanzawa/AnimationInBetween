@@ -3,11 +3,10 @@ import { drawScene } from './renderer.js';
 import { Playback } from './playback.js';
 import { createDopeSheet } from './dopesheet.js';
 import {
+  createScene,
   createShape,
   setKeyframe,
   removeKeyframe,
-  serializeScene,
-  loadScene,
   findSegment,
   uniqueId,
   uniqueName,
@@ -31,6 +30,7 @@ import {
 } from './handles.js';
 import { sampleShape } from './interpolate.js';
 import { PROPS, parsePropInput, keyState, formatNumber, toColorInputValue } from './properties.js';
+import { toFile, fromFile, MAX_FILE_BYTES, DEFAULT_FILE_NAME } from './file-format.js';
 
 const scene = buildDemoScene();
 
@@ -509,9 +509,20 @@ function render() {
   syncCurveEditor();
   syncPropsPanel();
   syncShapeActions();
+  syncFileState();
   // Scene -> UI, like everything else here: grey out when there's nothing to undo or redo.
   ui.undo.disabled = !edits.canUndo;
   ui.redo.disabled = !edits.canRedo;
+}
+
+// Hands `blob` to the browser as a download called `filename`. Shared by the PNG export and
+// by Save in browsers without a save dialog API.
+function downloadBlob(blob, filename) {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = filename;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
 
 // Saves the current frame at the scene's native size, without onion skins.
@@ -520,13 +531,7 @@ function exportFrame() {
   off.width = scene.width;
   off.height = scene.height;
   drawScene(off.getContext('2d'), scene, shownFrame(playback.frame));
-  off.toBlob((blob) => {
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(blob);
-    a.download = `frame-${String(playback.frame + 1).padStart(4, '0')}.png`;
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-  });
+  off.toBlob((blob) => downloadBlob(blob, `frame-${String(playback.frame + 1).padStart(4, '0')}.png`));
 }
 
 ui.play.addEventListener('click', () => playback.toggle());
@@ -574,6 +579,19 @@ window.addEventListener('keydown', (e) => {
   const undoKey = (e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'z';
   const redoKey = ((e.ctrlKey || e.metaKey) && e.shiftKey && !e.altKey && e.key.toLowerCase() === 'z') || ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y');
   const plain = !e.ctrlKey && !e.metaKey && !e.altKey;
+  const mod = (e.ctrlKey || e.metaKey) && !e.altKey;
+  // Save and Open work even while typing in a field (saving mid-edit is normal), so they come
+  // before the "inside an input" check. preventDefault, or the browser saves the web page.
+  if (mod && e.key.toLowerCase() === 's') {
+    e.preventDefault();
+    saveScene({ saveAs: e.shiftKey });
+    return;
+  }
+  if (mod && !e.shiftKey && e.key.toLowerCase() === 'o') {
+    e.preventDefault();
+    openScene();
+    return;
+  }
   if (e.key === 'Escape' && stageDrag) {
     e.preventDefault();
     cancelStageDrag();
@@ -907,35 +925,349 @@ window.addEventListener('resize', () => {
   render();
 });
 
+// ---- Files: New, Open, Save -----------------------------------------------------------
+// The checking and the file format live in file-format.js (tested in Node). This part is
+// the browser side: file pickers, downloads, messages, and "unsaved changes".
+
+const fileUi = {
+  newScene: $('new-scene'),
+  open: $('open-scene'),
+  save: $('save-scene'),
+  input: $('open-file'),
+  status: $('file-status'),
+  restore: $('restore-autosave'),
+};
+
+// For browsers with the File System Access API (Chrome, Edge).
+const FILE_TYPES = [{ description: 'Inbetween scene', accept: { 'application/json': ['.json'] } }];
+const canPickFiles = typeof window.showOpenFilePicker === 'function';
+const canSaveInPlace = typeof window.showSaveFilePicker === 'function';
+
+// The open file's name (for Save and the tab title), and its handle when the browser's file
+// API gave us one: then Save writes straight back to that file instead of downloading a copy.
+let fileName = DEFAULT_FILE_NAME;
+let fileHandle = null;
+
+// Unsaved changes: the history's newest command when the scene was last saved, opened or
+// started. If it's a different one now, something changed since; undoing back to it counts
+// as unchanged again. NEVER_SAVED is for a restored autosave, which isn't in any file yet.
+const NEVER_SAVED = Symbol('never saved');
+let savedAt = null;
+const isDirty = () => edits.current !== savedAt;
+const markClean = () => (savedAt = edits.current);
+
+function showStatus(message, { error = false } = {}) {
+  fileUi.status.textContent = message; // textContent, never innerHTML: file names come from outside
+  fileUi.status.classList.toggle('is-error', error);
+}
+
+// scene --> file UI. Runs from render(): the tab title shows • while there are unsaved changes.
+function syncFileState() {
+  const title = `${isDirty() ? '• ' : ''}${fileName} – Inbetween`;
+  if (document.title !== title) document.title = title; // render runs every frame; only write changes
+  const busy = dragging();
+  fileUi.newScene.disabled = busy;
+  fileUi.open.disabled = busy;
+  fileUi.save.disabled = busy;
+  scheduleAutosave();
+}
+
+// Puts a whole new scene in the editor: Open, New, Restore and the console all come here.
+// Same object (Object.assign), so every module holding `scene` sees the new one.
+function replaceScene(newScene) {
+  playback.pause();
+  Object.assign(scene, newScene); // createScene sets every field, so nothing old survives
+  // Old commands point at the old scene's shapes; undoing one now would paste them in here.
+  edits.clear();
+  drag = null;
+  stageDrag = null;
+  colorEdit = null;
+  keyDrag = null;
+  justDragged = false;
+  // Not kept by id: another file can use 'ball' for an unrelated shape.
+  selectedId = null;
+  selectedKey = null;
+  canvas.style.cursor = '';
+  playback.fps = scene.fps;
+  playback.frameCount = scene.frameCount;
+  sizeCanvas(); // the new scene may be a different size
+  sheet.rebuild();
+  markClean();
+  playback.seek(0); // renders
+}
+
+// A half-typed value counts as an edit, so it's committed first. Nothing while dragging.
+function readyForFileAction() {
+  commitPanelEdits();
+  return !dragging();
+}
+
+const confirmDiscard = () => !isDirty() || window.confirm(`Discard unsaved changes to ${fileName}?`);
+
+// ---- Save
+
+async function saveScene({ saveAs = false } = {}) {
+  if (!readyForFileAction()) return;
+  const text = toFile(scene);
+  const savedCommand = edits.current; // what this file holds, even if you edit during the await
+  try {
+    if (canSaveInPlace) {
+      // First save (or Save As): ask where. After that, write back to the same file.
+      if (saveAs || !fileHandle) {
+        fileHandle = await window.showSaveFilePicker({ suggestedName: fileName, types: FILE_TYPES });
+      }
+      const writable = await fileHandle.createWritable();
+      await writable.write(text);
+      await writable.close();
+      fileName = fileHandle.name;
+    } else {
+      // Firefox and Safari: a download. The browser decides where it goes.
+      downloadBlob(new Blob([text], { type: 'application/json' }), fileName);
+    }
+  } catch (err) {
+    if (err.name === 'AbortError') return; // closed the save dialog: not an error
+    showStatus(`Couldn't save ${fileName}: ${err.message}`, { error: true });
+    return;
+  }
+  savedAt = savedCommand;
+  clearAutosave(); // it's in a file now (first: it may clear a restore offer's message)
+  showStatus(`Saved ${fileName}`);
+  render(); // removes the • from the title
+}
+
+// ---- Open
+// "Discard unsaved changes?" is asked AFTER a file is picked and checked, not before:
+// browsers only open a file picker right after a click or key press, and a confirm() dialog
+// in between could use that up. It also means a bad file never asks you anything.
+
+async function openScene() {
+  if (!readyForFileAction()) return;
+  if (!canPickFiles) {
+    fileUi.input.click(); // continues in the input's change event
+    return;
+  }
+  let handle;
+  try {
+    [handle] = await window.showOpenFilePicker({ types: FILE_TYPES });
+  } catch (err) {
+    if (err.name !== 'AbortError') showStatus(`Couldn't open a file: ${err.message}`, { error: true });
+    return;
+  }
+  openFile(await handle.getFile(), handle);
+}
+
+fileUi.input.addEventListener('change', () => {
+  const file = fileUi.input.files[0];
+  // Reset right away: otherwise picking the same file again doesn't fire `change`.
+  fileUi.input.value = '';
+  if (file) openFile(file, null);
+});
+
+// Shared by the picker, the file input and drag-and-drop. `handle` is null when the browser
+// gave us only the file's contents; Save then asks where to save.
+async function openFile(file, handle) {
+  if (file.size > MAX_FILE_BYTES) {
+    showStatus(`Couldn't open ${file.name}: it's too big to be a scene file.`, { error: true });
+    return;
+  }
+  let text;
+  try {
+    text = await file.text();
+  } catch {
+    showStatus(`Couldn't read ${file.name}.`, { error: true });
+    return;
+  }
+  const { scene: opened, error } = fromFile(text);
+  if (error) {
+    // The current scene is left exactly as it was.
+    showStatus(`Couldn't open ${file.name}: ${error}`, { error: true });
+    return;
+  }
+  if (dragging() || !confirmDiscard()) return;
+  replaceScene(opened);
+  fileName = file.name;
+  fileHandle = handle;
+  clearAutosave();
+  showStatus(`Opened ${file.name}`);
+  render(); // the title shows the new name
+}
+
+// ---- New
+
+function newScene() {
+  if (!readyForFileAction() || !confirmDiscard()) return;
+  replaceScene(createScene());
+  fileName = DEFAULT_FILE_NAME;
+  fileHandle = null;
+  clearAutosave();
+  showStatus('New empty scene. Add a shape to start.');
+  render();
+}
+
+fileUi.newScene.addEventListener('click', newScene);
+fileUi.open.addEventListener('click', openScene);
+fileUi.save.addEventListener('click', () => saveScene());
+
+// Closing or reloading the tab with unsaved changes: the browser's own "Leave site?" prompt.
+window.addEventListener('beforeunload', (e) => {
+  if (!isDirty()) return;
+  e.preventDefault();
+  e.returnValue = ''; // older browsers need this as well
+});
+
+// ---- Drag a scene file onto the page
+// dragenter/dragleave fire for every child element crossed, so count them to know when the
+// file really left the page. Only for files (not text or a shape dragged on the stage).
+let fileDragDepth = 0;
+const hasFiles = (e) => [...(e.dataTransfer?.types ?? [])].includes('Files');
+const setDropTarget = (on) => document.body.classList.toggle('is-drop-target', on);
+
+window.addEventListener('dragenter', (e) => {
+  if (!hasFiles(e)) return;
+  fileDragDepth++;
+  setDropTarget(true);
+});
+window.addEventListener('dragleave', (e) => {
+  if (!hasFiles(e)) return;
+  fileDragDepth = Math.max(0, fileDragDepth - 1);
+  if (fileDragDepth === 0) setDropTarget(false);
+});
+// Without preventDefault here, the browser won't allow a drop at all.
+window.addEventListener('dragover', (e) => {
+  if (!hasFiles(e)) return;
+  e.preventDefault();
+  e.dataTransfer.dropEffect = 'copy';
+});
+window.addEventListener('drop', (e) => {
+  if (!hasFiles(e)) return;
+  // Always: otherwise the browser navigates to the dropped file and the scene is lost.
+  e.preventDefault();
+  fileDragDepth = 0;
+  setDropTarget(false);
+  const file = e.dataTransfer.files[0];
+  if (file && readyForFileAction()) openFile(file, null);
+});
+
+// ---- Autosave
+// A copy of unsaved work in localStorage, a second after the last edit, offered back on the
+// next visit (a crash, or closing the tab past the "Leave site?" prompt). Never the only copy
+// of anything: Save is still how work is kept. Read back with the same checks as a file.
+const AUTOSAVE_KEY = 'inbetween:autosave';
+const AUTOSAVE_DELAY_MS = 1000;
+let autosaveTimer = null;
+let autosavedCommand = edits.current; // nothing to autosave at startup
+
+function scheduleAutosave() {
+  if (edits.current === autosavedCommand) return; // no edit since the last autosave
+  autosavedCommand = edits.current;
+  clearTimeout(autosaveTimer);
+  autosaveTimer = setTimeout(writeAutosave, AUTOSAVE_DELAY_MS);
+}
+
+const restoreOffered = () => !fileUi.restore.hidden;
+
+function writeAutosave() {
+  autosaveTimer = null;
+  // While last visit's work is still on offer, don't overwrite it with edits to the demo.
+  if (restoreOffered()) return;
+  try {
+    if (isDirty()) {
+      localStorage.setItem(AUTOSAVE_KEY, JSON.stringify({ fileName, time: Date.now(), file: toFile(scene) }));
+    } else {
+      localStorage.removeItem(AUTOSAVE_KEY); // undone back to the saved state
+    }
+  } catch {
+    // Storage full or turned off: autosave is a bonus, never an error.
+  }
+}
+
+// After Save, Open or New: the work is in a file (or deliberately thrown away), so the copy
+// isn't needed. If last visit's work was still on offer, only the offer goes away: that copy
+// stays until new unsaved work replaces it, so it's offered again next visit if nothing does.
+function clearAutosave() {
+  clearTimeout(autosaveTimer);
+  autosaveTimer = null;
+  autosavedCommand = edits.current;
+  if (restoreOffered()) {
+    dismissRestore();
+    return;
+  }
+  try {
+    localStorage.removeItem(AUTOSAVE_KEY);
+  } catch {
+    // as above
+  }
+}
+
+// An edit made within the last second hasn't been autosaved yet: write it now.
+window.addEventListener('pagehide', () => {
+  if (autosaveTimer !== null) {
+    clearTimeout(autosaveTimer);
+    writeAutosave();
+  }
+});
+
+// At startup: if there's autosaved work, say so and show a Restore button. The demo scene
+// stays loaded until you choose; any edit, Open or New dismisses the offer.
+function offerRestore() {
+  let stored;
+  try {
+    stored = JSON.parse(localStorage.getItem(AUTOSAVE_KEY));
+  } catch {
+    return;
+  }
+  if (!stored || typeof stored.file !== 'string') return;
+  const { scene: restored, error } = fromFile(stored.file);
+  if (error) {
+    clearAutosave(); // broken or from a newer version: nothing to offer
+    return;
+  }
+  const name = typeof stored.fileName === 'string' ? stored.fileName : DEFAULT_FILE_NAME;
+  const when = Number.isFinite(stored.time) ? ` from ${new Date(stored.time).toLocaleString()}` : '';
+  showStatus(`Found unsaved changes to ${name}${when}.`);
+  fileUi.restore.hidden = false;
+  fileUi.restore.onclick = () => {
+    if (dragging() || !confirmDiscard()) return;
+    dismissRestore(); // the stored copy stays: the restored work is still unsaved
+    replaceScene(restored);
+    fileName = name;
+    fileHandle = null;
+    savedAt = NEVER_SAVED; // restored work isn't in any file yet, so it's unsaved
+    showStatus(`Restored unsaved changes to ${name}. Save to keep them.`);
+    render();
+  };
+}
+
+function dismissRestore() {
+  if (fileUi.restore.hidden) return;
+  fileUi.restore.hidden = true;
+  fileUi.restore.onclick = null;
+  showStatus('');
+}
+
 sizeCanvas();
 render();
+offerRestore();
 
-// A console handle for experimenting before the editor UI exists. Try:
+// A console handle for experimenting. Try:
 //   const ball = inbetween.scene.shapes[1];
 //   inbetween.setKeyframe(ball, 6, { x: 400 }, 'easeOutBack'); inbetween.refresh();
-//   copy(inbetween.save())   // copies the scene JSON to your clipboard
+//   copy(inbetween.save())   // copies the scene file to your clipboard
+//   inbetween.load({ shapes: [] })   // an empty scene (same checks as opening a file)
 window.inbetween = {
   scene,
   edits,
   setKeyframe,
   removeKeyframe,
-  save: () => serializeScene(scene),
+  save: () => toFile(scene),
   load(json) {
-    Object.assign(scene, loadScene(json)); // keep the same object so every module sees the update
-    // Old commands point at the old scene's keys; undoing one now would paste them into this scene.
-    edits.clear();
-    drag = null;
-    stageDrag = null;
-    colorEdit = null; // its snapshot is of the old scene
-    keyDrag = null;
-    selectedKey = null;
-    justDragged = false;
-    if (!scene.shapes.some((s) => s.id === selectedId)) selectedId = null;
-    playback.fps = scene.fps;
-    playback.frameCount = scene.frameCount;
-    sizeCanvas();
-    sheet.rebuild();
-    playback.seek(0);
+    const { scene: loaded, error } = fromFile(typeof json === 'string' ? json : JSON.stringify(json));
+    if (error) throw new Error(error);
+    replaceScene(loaded);
+    fileName = DEFAULT_FILE_NAME;
+    fileHandle = null;
+    clearAutosave();
+    render();
   },
   refresh() {
     sheet.rebuild();

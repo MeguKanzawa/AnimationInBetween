@@ -58,5 +58,12 @@ export function createHistory() {
     get canRedo() {
       return undone.length > 0;
     },
+
+    // The most recent applied command (null at the start). For "unsaved changes": remember
+    // it when saving, and the scene is unchanged exactly when it's still the same command.
+    // That also makes undoing back to the saved state count as unchanged, like real editors.
+    get current() {
+      return done[done.length - 1] ?? null;
+    },
   };
 }

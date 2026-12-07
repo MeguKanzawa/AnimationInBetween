@@ -77,10 +77,43 @@ body {
 
 .topbar {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   justify-content: space-between;
   gap: 1rem;
   padding-block: 1rem 0.75rem;
+}
+
+/* File actions and their status message, between the wordmark and the frame readout.
+   flex: 1 takes the middle space; it wraps, so a long error message stays readable. */
+.file-bar {
+  flex: 1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem 0.75rem;
+}
+
+.file-actions {
+  display: flex;
+  gap: 0.4rem;
+}
+
+.file-status {
+  margin: 0;
+  color: var(--ink-soft);
+  font-size: 0.9rem;
+}
+
+.file-status.is-error {
+  color: var(--key);
+  font-weight: 600;
+}
+
+/* A scene file dragged over the page: outline the whole workspace as the drop target. */
+body.is-drop-target .workspace {
+  outline: 2px dashed var(--blue);
+  outline-offset: 0.5rem;
+  border-radius: 8px;
 }
 
 .wordmark {
@@ -557,7 +590,8 @@ select {
 @media (max-width: 560px) {
   .topbar {
     flex-direction: column;
-    gap: 0.25rem;
+    align-items: flex-start;
+    gap: 0.5rem;
   }
   .pegbar {
     gap: 1.5rem;

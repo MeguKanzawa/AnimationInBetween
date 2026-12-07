@@ -44,8 +44,8 @@ Right now scenes are made in code. This milestone makes the tool usable by someo
 - [x] Undo and redo. Use the command pattern: every edit is an object with `do()` and `undo()`.
 - [x] Drag to move, with handles for scale and rotation. Moving a shape sets a keyframe on the current frame (auto-key).
 - [x] Properties panel: edit x, y, scale, rotation, fill, ease for the selected keyframe.
-- [ ] Add and delete shapes and keyframes; drag keyframe diamonds along the dope sheet to retime.
-- [ ] Save and load `.json` files (the data model already serializes).
+- [x] Add and delete shapes and keyframes; drag keyframe diamonds along the dope sheet to retime.
+- [x] Save and load `.json` files (the data model already serializes).
 
 **Done when:** a friend can animate a bouncing ball from an empty scene without help.
 

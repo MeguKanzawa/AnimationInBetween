@@ -15,6 +15,19 @@
   <body>
     <header class="topbar">
       <h1 class="wordmark">Inbetween</h1>
+      <!-- File actions, like an app's File menu. The file input is hidden (it can't be styled);
+           "Open…" opens it when the browser has no file picker API. The status line is
+           announced by screen readers without moving focus. -->
+      <div class="file-bar">
+        <div class="file-actions" role="toolbar" aria-label="File">
+          <button id="new-scene" type="button" title="Start an empty scene">New</button>
+          <button id="open-scene" type="button" title="Open a scene file (Cmd/Ctrl+O)">Open…</button>
+          <button id="save-scene" type="button" title="Save the scene (Cmd/Ctrl+S; Shift for Save As)">Save</button>
+          <input id="open-file" type="file" accept=".json,application/json" hidden />
+        </div>
+        <p id="file-status" class="file-status" role="status"></p>
+        <button id="restore-autosave" type="button" hidden>Restore</button>
+      </div>
       <p class="readout">
         <span id="frame-readout">Frame 1 of 48</span>
         <span id="time-readout" class="readout-time">0.00 s</span>
@@ -145,6 +158,10 @@
         <p>
           K adds a key holding the pose on screen. Click a diamond to select it and drag it sideways to retime it
           (Alt+arrow keys nudge it a frame). Delete removes the selected key, or the shape if no key is selected.
+        </p>
+        <p>
+          Cmd/Ctrl+S saves the scene as a .json file and Cmd/Ctrl+O opens one; you can also drop a scene file onto
+          the page. A • in the tab title means there are unsaved changes.
         </p>
       </div>
     </main>
