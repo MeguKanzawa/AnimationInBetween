@@ -77,6 +77,28 @@
           <section class="sheet" aria-label="Dope sheet">
             <div id="sheet" class="sheet-grid"></div>
           </section>
+
+          <!-- In the left column, not under the whole layout: there it started below whichever
+               column was taller (usually the side panel) and moved whenever the panel changed height. -->
+          <div class="hint">
+            <p>
+              Space plays and pauses, arrow keys step one frame. Red diamonds are keyframes; click any frame to jump to
+              it.
+            </p>
+            <p>
+              Click a shape to select it, then drag it to move it: that sets a key on the frame you're on. Drag a corner
+              to scale (Shift keeps proportions) or the round handle to rotate (Shift snaps to 15°). Esc cancels a drag,
+              and Cmd/Ctrl+Z undoes it.
+            </p>
+            <p>
+              K adds a key holding the pose on screen. Click a diamond to select it and drag it sideways to retime it
+              (Alt+arrow keys nudge it a frame). Delete removes the selected key, or the shape if no key is selected.
+            </p>
+            <p>
+              Cmd/Ctrl+S saves the scene as a .json file and Cmd/Ctrl+O opens one; you can also drop a scene file onto
+              the page. A • in the tab title means there are unsaved changes.
+            </p>
+          </div>
         </div>
 
         <aside class="side-panel" aria-label="Selected shape">
@@ -131,38 +153,29 @@
               <h2 id="curve-title" class="panel-title">Easing</h2>
               <p id="curve-note" class="panel-note">Select a shape on the stage</p>
             </header>
+            <!-- The ease of the segment at the playhead: pick one from the list (main.js fills it in
+                 from ease-presets.js), see it drawn, and for a curve, drag or type its handles. -->
+            <label class="ease-label" for="ease-select">Ease</label>
+            <select id="ease-select" class="ease-select" aria-describedby="ease-help" disabled></select>
+            <p id="ease-help" class="ease-help"></p>
             <canvas id="curve" role="img" aria-label="Easing curve for the current segment"></canvas>
-            <label class="timing-field" for="timing-editor">Timing</label>
-            <input
-              id="timing-editor"
-              class="timing-input"
-              type="text"
-              placeholder="cubic-bezier(0.42, 0, 0.58, 1)"
-              spellcheck="false"
-              autocomplete="off"
-            />
+            <!-- Only for curves (cubic-bezier). x is time (0 to 1), y is progress (may overshoot).
+                 Pasting a CSS timing like cubic-bezier(0.1, 0.7, 1, 0.1) into any field fills all four. -->
+            <fieldset id="bezier-fields" class="bezier-grid" hidden>
+              <legend class="ease-label">Curve handles</legend>
+              <span class="bezier-handle">Handle 1</span>
+              <label for="bezier-x1">x</label>
+              <input id="bezier-x1" class="field-input" data-index="0" type="number" step="0.05" min="0" max="1" aria-label="Handle 1 x (time)" />
+              <label for="bezier-y1">y</label>
+              <input id="bezier-y1" class="field-input" data-index="1" type="number" step="0.05" aria-label="Handle 1 y (progress)" />
+              <span class="bezier-handle">Handle 2</span>
+              <label for="bezier-x2">x</label>
+              <input id="bezier-x2" class="field-input" data-index="2" type="number" step="0.05" min="0" max="1" aria-label="Handle 2 x (time)" />
+              <label for="bezier-y2">y</label>
+              <input id="bezier-y2" class="field-input" data-index="3" type="number" step="0.05" aria-label="Handle 2 y (progress)" />
+            </fieldset>
           </section>
         </aside>
-      </div>
-
-      <div class="hint">
-        <p>
-          Space plays and pauses, arrow keys step one frame. Red diamonds are keyframes; click any frame to jump to
-          it.
-        </p>
-        <p>
-          Click a shape to select it, then drag it to move it: that sets a key on the frame you're on. Drag a corner
-          to scale (Shift keeps proportions) or the round handle to rotate (Shift snaps to 15°). Esc cancels a drag,
-          and Cmd/Ctrl+Z undoes it.
-        </p>
-        <p>
-          K adds a key holding the pose on screen. Click a diamond to select it and drag it sideways to retime it
-          (Alt+arrow keys nudge it a frame). Delete removes the selected key, or the shape if no key is selected.
-        </p>
-        <p>
-          Cmd/Ctrl+S saves the scene as a .json file and Cmd/Ctrl+O opens one; you can also drop a scene file onto
-          the page. A • in the tab title means there are unsaved changes.
-        </p>
       </div>
     </main>
 

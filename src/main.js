@@ -15,7 +15,7 @@ import {
   retimeRange,
 } from './scene.js';
 import { createCurveEditor } from './curve-editor.js';
-import { parseTiming, formatTiming } from './easing.js';
+import { parseTiming } from './easing.js';
 import { hitTest } from './hittest.js';
 import { createHistory } from './history.js';
 import { editShape, snapshotEdit, copyKeyframes, addShape, deleteShape } from './commands.js';
@@ -31,6 +31,7 @@ import {
 import { sampleShape } from './interpolate.js';
 import { PROPS, parsePropInput, keyState, formatNumber, toColorInputValue } from './properties.js';
 import { toFile, fromFile, MAX_FILE_BYTES, DEFAULT_FILE_NAME } from './file-format.js';
+import { EASE_GROUPS, presetFor, easeForPreset, hintFor, parseBezierField, isBezier } from './ease-presets.js';
 
 const scene = buildDemoScene();
 
@@ -164,35 +165,77 @@ const editor = createCurveEditor(document.getElementById('curve'), {
   },
 });
 
-// timing text --> scene: user typed or pasted a CSS timing and pressed Enter (or left the field)
-const timingInput = $('timing-editor');
-timingInput.addEventListener('change', () => {
-  if (!seg || !shapeById(segShapeId)) return;
-  const text = timingInput.value.trim();
-  // Unchanged named ease (like 'easeOutBounce'): nothing to do, and not an error.
-  if (text === readEase(seg.from)) {
-    timingInput.removeAttribute('aria-invalid');
-    return;
-  }
-  const value = parseTiming(text);
-  if (!value) {
-    timingInput.setAttribute('aria-invalid', 'true');
-    return;
-  }
-  timingInput.removeAttribute('aria-invalid');
+// ---- Ease dropdown and handle fields
+// The dropdown lists every easing (built from ease-presets.js); a curve (cubic-bezier) also
+// gets four number fields for its handles. Each change is one undo step.
+
+const easeSelect = $('ease-select');
+const easeHelp = $('ease-help');
+const bezierFields = $('bezier-fields');
+const bezierInputs = [...bezierFields.querySelectorAll('input[data-index]')];
+
+// Fill the dropdown once, from the one list of options.
+for (const group of EASE_GROUPS) {
+  const optgroup = document.createElement('optgroup');
+  optgroup.label = group.label;
+  for (const { value, label } of group.options) optgroup.append(new Option(label, value));
+  easeSelect.append(optgroup);
+}
+
+// Sets the ease of the segment at the playhead, through the history.
+function setSegmentEase(ease, label) {
+  if (!seg || !shapeById(segShapeId) || dragging()) return;
+  if (JSON.stringify(readEase(seg.from)) === JSON.stringify(ease)) return; // no change, no undo step
   playback.pause();
-  // Through the history so it can be undone. The key is found by frame inside the edit,
-  // because undo swaps in fresh key objects and seg.from may be an old one by then.
+  // The key is found by frame inside the edit, because undo swaps in fresh key objects and
+  // seg.from may be an old one by then.
   const frame = seg.from.frame;
-  const cmd = editShape(scene, segShapeId, 'Change easing', (shape) => {
-    writeEase(shape.keyframes.find((k) => k.frame === frame), value);
+  const cmd = editShape(scene, segShapeId, label, (shape) => {
+    writeEase(shape.keyframes.find((k) => k.frame === frame), ease);
   });
   cmd.frame = frame; // where undo moves the playhead back to
   edits.run(cmd);
-  render(); // render -> syncCurveEditor redraws the curve with the new value
+  render(); // redraws the curve, the dropdown and the fields
+}
+
+// dropdown --> scene. "Custom curve" starts from a curve that looks like the current ease.
+easeSelect.addEventListener('change', () => {
+  if (!seg) return;
+  const ease = easeForPreset(easeSelect.value, readEase(seg.from));
+  if (ease !== null) setSegmentEase(ease, 'Change easing');
 });
 
-// scene --> editor and timing text: the selected shape's segment under the playhead.
+// handle fields --> scene: one number changed (Enter, leaving the field, or the arrows).
+bezierFields.addEventListener('change', (e) => {
+  const input = e.target;
+  const current = seg && readEase(seg.from);
+  if (!input.dataset.index || !isBezier(current)) return;
+  const index = Number(input.dataset.index);
+  const value = parseBezierField(index, input.value);
+  if (value === null) {
+    input.setAttribute('aria-invalid', 'true'); // empty or not a number: keep it to fix
+    return;
+  }
+  input.removeAttribute('aria-invalid');
+  input.value = formatHandle(value); // shows a clamped value (x of 1.5 becomes 1)
+  const next = [...current];
+  next[index] = value;
+  setSegmentEase(next, 'Change easing');
+});
+
+// Pasting a whole CSS timing ("cubic-bezier(0.1, 0.7, 1, 0.1)" or "ease-in") into any of
+// the fields sets all four. Anything else pastes normally, as a single number.
+bezierFields.addEventListener('paste', (e) => {
+  const ease = parseTiming(e.clipboardData?.getData('text') ?? '');
+  if (!ease || !seg) return;
+  e.preventDefault();
+  e.target.blur();
+  setSegmentEase(ease, 'Paste easing');
+});
+
+const formatHandle = (v) => String(+v.toFixed(3));
+
+// scene --> curve, dropdown and handle fields: the selected shape's segment under the playhead.
 // When the playhead is ON a key, that's the segment starting there, so the curve shows
 // that key's ease.
 const curveNote = $('curve-note');
@@ -208,11 +251,23 @@ function syncCurveEditor() {
   else if (!seg) curveNote.textContent = `${shape.name}: no segment at the playhead`;
   else curveNote.textContent = `${shape.name}, frames ${seg.from.frame + 1}–${seg.to.frame + 1}`;
 
-  // Don't overwrite the text while someone is typing in it (this runs every frame during playback).
-  if (document.activeElement === timingInput) return;
-  timingInput.disabled = !seg;
-  timingInput.value = seg ? formatTiming(readEase(seg.from)) : '';
-  timingInput.removeAttribute('aria-invalid');
+  // Dropdown and help line. Nothing to ease (no segment here): greyed out and empty.
+  const ease = seg ? readEase(seg.from) : null;
+  easeSelect.disabled = !seg;
+  const shown = seg ? presetFor(ease) : ''; // '' matches no option: the box shows empty
+  if (easeSelect.value !== shown) easeSelect.value = shown; // only on a change, so an open list isn't disturbed
+  easeHelp.textContent = seg ? hintFor(presetFor(ease)) : 'Put the playhead between two keys of the selected shape.';
+
+  // Handle fields: only for curves. A named ease like bounce has no handles; picking
+  // "Custom curve" turns it into a curve that looks like it.
+  bezierFields.hidden = !isBezier(ease);
+  if (bezierFields.hidden) return;
+  bezierInputs.forEach((input, i) => {
+    // Don't overwrite a number while someone is typing it (this runs every frame during playback).
+    if (input === document.activeElement) return;
+    input.value = formatHandle(ease[i]);
+    input.removeAttribute('aria-invalid');
+  });
 }
 
 // Properties panel: the selected shape's values at the frame on screen. Editing a field
@@ -686,7 +741,7 @@ function refreshCursor() {
   canvas.style.cursor = lastPoint ? hoverCursor(lastPoint) : '';
 }
 
-// A side-panel field (properties or timing) with uncommitted text: commit it now, to the
+// A side-panel field (properties or curve handles) with uncommitted text: commit it now, to the
 // shape it belongs to. Called first thing on a press on the stage or a key diamond: the
 // browser would only fire the field's change event after that handler, once the selection
 // (and maybe a drag's undo snapshot) had already moved on.

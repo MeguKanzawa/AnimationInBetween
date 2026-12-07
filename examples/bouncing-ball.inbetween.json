@@ -1,0 +1,162 @@
+{
+  "format": "inbetween",
+  "version": 1,
+  "scene": {
+    "width": 960,
+    "height": 540,
+    "fps": 24,
+    "frameCount": 48,
+    "background": "#fbfcfd",
+    "shapes": [
+      {
+        "id": "rect-1",
+        "name": "Floor",
+        "type": "rect",
+        "base": {
+          "x": 480,
+          "y": 480,
+          "width": 100,
+          "height": 100,
+          "radius": 50,
+          "cornerRadius": 0,
+          "scaleX": 9.6,
+          "scaleY": 0.1,
+          "rotation": 0,
+          "opacity": 1,
+          "fill": "#2b2f36"
+        },
+        "keyframes": []
+      },
+      {
+        "id": "circle-1",
+        "name": "Ball",
+        "type": "circle",
+        "base": {
+          "x": 480,
+          "y": 0,
+          "width": 100,
+          "height": 100,
+          "radius": 50,
+          "cornerRadius": 0,
+          "scaleX": 1,
+          "scaleY": 1,
+          "rotation": 0,
+          "opacity": 1,
+          "fill": "#e8a93b"
+        },
+        "keyframes": [
+          {
+            "frame": 0,
+            "props": {
+              "y": 100
+            },
+            "ease": "easeInQuad"
+          },
+          {
+            "frame": 5,
+            "props": {
+              "scaleX": 1,
+              "scaleY": 1
+            },
+            "ease": "linear"
+          },
+          {
+            "frame": 6,
+            "props": {
+              "y": 440,
+              "scaleX": 1.3,
+              "scaleY": 0.7
+            },
+            "ease": "easeOutQuad"
+          },
+          {
+            "frame": 7,
+            "props": {
+              "scaleX": 1,
+              "scaleY": 1
+            },
+            "ease": "linear"
+          },
+          {
+            "frame": 12,
+            "props": {
+              "y": 220
+            },
+            "ease": "easeInQuad"
+          },
+          {
+            "frame": 16,
+            "props": {
+              "scaleX": 1,
+              "scaleY": 1
+            },
+            "ease": "linear"
+          },
+          {
+            "frame": 17,
+            "props": {
+              "y": 435,
+              "scaleX": 1.2,
+              "scaleY": 0.8
+            },
+            "ease": "easeOutQuad"
+          },
+          {
+            "frame": 18,
+            "props": {
+              "scaleX": 1,
+              "scaleY": 1
+            },
+            "ease": "linear"
+          },
+          {
+            "frame": 22,
+            "props": {
+              "y": 320
+            },
+            "ease": "easeInQuad"
+          },
+          {
+            "frame": 25,
+            "props": {
+              "scaleX": 1,
+              "scaleY": 1
+            },
+            "ease": "linear"
+          },
+          {
+            "frame": 26,
+            "props": {
+              "y": 430,
+              "scaleX": 1.1,
+              "scaleY": 0.9
+            },
+            "ease": "easeOutQuad"
+          },
+          {
+            "frame": 27,
+            "props": {
+              "scaleX": 1,
+              "scaleY": 1
+            },
+            "ease": "linear"
+          },
+          {
+            "frame": 30,
+            "props": {
+              "y": 385
+            },
+            "ease": "easeInQuad"
+          },
+          {
+            "frame": 33,
+            "props": {
+              "y": 425
+            },
+            "ease": "linear"
+          }
+        ]
+      }
+    ]
+  }
+}

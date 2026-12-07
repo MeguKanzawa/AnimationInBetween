@@ -187,6 +187,8 @@ body.is-drop-target .workspace {
   grid-template-columns: minmax(0, 1fr) auto;
   gap: 1rem;
   align-items: start;
+  /* Space below whichever column is taller (the instructions, or the side panel). */
+  padding-bottom: 2rem;
 }
 
 /* min-width: 0 so the wide dope sheet scrolls inside the column instead of stretching it. */
@@ -195,6 +197,12 @@ body.is-drop-target .workspace {
 }
 
 .side-panel {
+  /* A fixed width, not sized by its content: in an `auto` grid column the panel would grow
+     to fit its longest line of text on one line, so a longer ease hint or shape name
+     made it wider and shrank the stage. Now text wraps instead. 17rem fits the 240px curve
+     editor plus the padding and border (240 + 24 + 2 = 266px < 272px). */
+  width: 17rem;
+  max-width: 100%;
   /* Line the panel up with the paper, not the peg bar above it. */
   margin-top: 1.75rem;
   padding: 0.75rem;
@@ -230,15 +238,56 @@ body.is-drop-target .workspace {
   touch-action: none; /* keep touch drags on the handles from scrolling the page */
 }
 
-.timing-field {
+.ease-label {
   display: block;
-  margin-top: 0.75rem;
   margin-bottom: 0.25rem;
+  padding: 0;
   font-weight: 600;
 }
 
-/* Text fields in the side panel: the timing box and the property fields share one look. */
-.timing-input,
+.ease-select {
+  width: 100%;
+  margin-bottom: 0.25rem;
+}
+
+/* One line saying what the picked ease does. min-height keeps the curve from jumping
+   when the hint is one line instead of two. */
+.ease-help {
+  margin: 0 0 0.5rem;
+  min-height: 2.4em;
+  color: var(--ink-soft);
+  font-size: 0.85rem;
+  line-height: 1.2;
+}
+
+/* Handle 1 | x [ ] | y [ ]  on one row, Handle 2 on the next. */
+.bezier-grid {
+  display: grid;
+  grid-template-columns: auto auto minmax(0, 1fr) auto minmax(0, 1fr);
+  gap: 0.4rem 0.4rem;
+  align-items: center;
+  min-width: 0;
+  margin: 0.75rem 0 0;
+  padding: 0;
+  border: 0;
+}
+
+.bezier-grid[hidden] {
+  display: none; /* the grid display above would otherwise beat the hidden attribute */
+}
+
+.bezier-handle {
+  font-size: 0.85rem;
+  color: var(--ink-soft);
+  padding-right: 0.2rem;
+}
+
+.bezier-grid label {
+  font-weight: 600;
+  font-size: 0.9rem;
+}
+
+/* Text and number fields in the side panel share one look. */
 .field-input {
   display: block;
   width: 100%;
@@ -253,12 +302,10 @@ body.is-drop-target .workspace {
   border-radius: 6px;
 }
 
-.timing-input[aria-invalid="true"],
 .field-input[aria-invalid="true"] {
   border-color: var(--key);
 }
 
-.timing-input:disabled,
 .field-input:disabled {
   color: var(--ink-soft);
   cursor: not-allowed;
@@ -578,7 +625,7 @@ select {
 }
 
 .hint {
-  margin: 0.75rem 0 2rem;
+  margin: 0.75rem 0 0;
   max-width: 70ch;
   color: var(--ink-soft);
 }

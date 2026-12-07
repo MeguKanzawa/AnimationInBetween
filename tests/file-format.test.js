@@ -155,3 +155,16 @@ test('history.current: same command = unchanged since saving, even after undo/re
   history.redo();
   assert.equal(history.current, savedAt);
 });
+
+// ---- example files
+
+test('every file in examples/ opens without errors', async () => {
+  const { readdirSync, readFileSync } = await import('node:fs');
+  const dir = new URL('../examples/', import.meta.url);
+  const files = readdirSync(dir).filter((f) => f.endsWith('.json'));
+  assert.ok(files.length > 0);
+  for (const name of files) {
+    const { error } = fromFile(readFileSync(new URL(name, dir), 'utf8'));
+    assert.equal(error, undefined, `${name}: ${error}`);
+  }
+});
