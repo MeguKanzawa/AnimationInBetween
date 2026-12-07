@@ -196,12 +196,14 @@ ui.exportFrame.addEventListener('click', exportFrame);
 // Undo and redo, shared by the keyboard shortcuts and the buttons. Always the one `edits`
 // history: a new createHistory() would be empty. Undo can add or remove keys, so the dope
 // sheet is rebuilt, not just redrawn. Returns early when there was nothing to do.
+// Mid-drag (curve handle or stage), the drag's "before" snapshot would no longer match.
+const dragging = () => drag !== null || stageDrag !== null;
 function undo() {
-  if (drag) return; // mid-drag, the drag's "before" snapshot would no longer match
+  if (dragging()) return;
   refreshAfterEdit(edits.undo());
 }
 function redo() {
-  if (drag) return;
+  if (dragging()) return;
   refreshAfterEdit(edits.redo());
 }
 function refreshAfterEdit(cmd) {
@@ -223,7 +225,10 @@ window.addEventListener('keydown', (e) => {
   const inControl = e.target.closest('input, select, textarea');
   const undoKey = (e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'z';
   const redoKey = ((e.ctrlKey || e.metaKey) && e.shiftKey && !e.altKey && e.key.toLowerCase() === 'z') || ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y');
-  if (e.code === 'Space') {
+  if (e.key === 'Escape' && stageDrag) {
+    e.preventDefault();
+    cancelStageDrag();
+  } else if (e.code === 'Space') {
     if (inControl || e.target.closest('button')) return; // let focused controls handle Space
     e.preventDefault();
     playback.toggle();
@@ -337,17 +342,43 @@ canvas.addEventListener('pointermove', (e) => {
   render();
 });
 
+const DRAG_LABELS = { move: 'Move', scale: 'Scale', rotate: 'Rotate' };
+
+// Pointer released: the whole drag becomes ONE undo step, like the curve editor's drag.
 function endStageDrag() {
-  if (!stageDrag) return;
-  const { moved } = stageDrag;
+  if (!stageDrag) return; // a click on empty paper started no drag
+  const { moved, shapeId, before, frame, mode } = stageDrag;
   stageDrag = null;
   if (!moved) return; // a plain click: selection already happened on pointerdown
-  // Step 4: record one undo step here, from stageDrag.before to the shape's keys now.
+
+  const shape = scene.shapes.find((s) => s.id === shapeId);
+  // Dragged away and back to the exact start: nothing changed, so nothing to undo.
+  if (shape && JSON.stringify(before) !== JSON.stringify(shape.keyframes)) {
+    // record, not run: the edit already happened live during the drag.
+    const cmd = snapshotEdit(scene, shapeId, DRAG_LABELS[mode], before, shape.keyframes);
+    cmd.frame = frame; // undo jumps back to the frame that was keyed
+    edits.record(cmd);
+  }
   sheet.rebuild(); // dragging may have added a key, so a new diamond appears
+  render(); // also enables the Undo button
+}
+
+// Drag interrupted (Escape, or the browser took the pointer away): put the keys back as
+// they were and record nothing, as if the drag never happened.
+function cancelStageDrag() {
+  if (!stageDrag) return;
+  const { moved, shapeId, before } = stageDrag;
+  stageDrag = null;
+  const shape = scene.shapes.find((s) => s.id === shapeId);
+  if (moved && shape) {
+    shape.keyframes.splice(0, shape.keyframes.length, ...copyKeyframes(before));
+    sheet.rebuild();
+  }
   render();
 }
+
 canvas.addEventListener('pointerup', endStageDrag);
-canvas.addEventListener('pointercancel', endStageDrag);
+canvas.addEventListener('pointercancel', cancelStageDrag);
 
 window.addEventListener('resize', () => {
   sizeCanvas();
