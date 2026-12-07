@@ -56,6 +56,11 @@
             </div>
           </div>
 
+          <!-- Adding a shape adds a row to the dope sheet, so the buttons sit right above it. -->
+          <div class="sheet-toolbar" role="toolbar" aria-label="Shapes">
+            <button id="add-rect" type="button" title="Add a rectangle in the middle of the stage">Add rectangle</button>
+            <button id="add-circle" type="button" title="Add a circle in the middle of the stage">Add circle</button>
+          </div>
           <section class="sheet" aria-label="Dope sheet">
             <div id="sheet" class="sheet-grid"></div>
           </section>
@@ -67,6 +72,13 @@
               <h2 id="props-title" class="panel-title">Properties</h2>
               <p id="props-note" class="panel-note">Select a shape on the stage</p>
             </header>
+            <!-- Act on the selected shape at the frame on screen. Short labels, since the panel
+                 is narrow; aria-label gives screen readers the full name. -->
+            <div class="panel-actions" role="group" aria-label="Keys and shape">
+              <button id="add-key" type="button" aria-label="Add key" title="Add a key on this frame that holds the current pose (K)" disabled>Key +</button>
+              <button id="delete-key" type="button" aria-label="Delete key" title="Delete the key on this frame" disabled>Key −</button>
+              <button id="delete-shape" type="button" aria-label="Delete shape" title="Delete the selected shape (Delete, when no key is selected)" disabled>Delete</button>
+            </div>
             <!-- One row per property: label, field, key indicator (filled = keyed on this frame,
                  outline = animated between keys, hidden = never keyed). main.js finds the fields
                  by data-prop and the indicators by data-key-for. -->
@@ -129,6 +141,10 @@
           Click a shape to select it, then drag it to move it: that sets a key on the frame you're on. Drag a corner
           to scale (Shift keeps proportions) or the round handle to rotate (Shift snaps to 15°). Esc cancels a drag,
           and Cmd/Ctrl+Z undoes it.
+        </p>
+        <p>
+          K adds a key holding the pose on screen. Click a diamond to select it and drag it sideways to retime it
+          (Alt+arrow keys nudge it a frame). Delete removes the selected key, or the shape if no key is selected.
         </p>
       </div>
     </main>

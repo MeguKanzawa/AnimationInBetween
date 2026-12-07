@@ -231,6 +231,20 @@ body {
   cursor: not-allowed;
 }
 
+/* Key + / Key − / Delete, under the Properties header: three equal, compact buttons. */
+.panel-actions {
+  display: flex;
+  gap: 0.4rem;
+  margin-bottom: 0.75rem;
+}
+
+.panel-actions button {
+  flex: 1;
+  min-height: 2rem;
+  padding: 0.2rem 0.5rem;
+  font-size: 0.9rem;
+}
+
 /* Properties panel: label | field | key indicator, one row per property. */
 .props-grid {
   display: grid;
@@ -397,6 +411,14 @@ select {
 }
 
 /* Dope sheet */
+/* Add rectangle / Add circle, just above the sheet (the transport above has its own padding). */
+.sheet-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-bottom: 0.5rem;
+}
+
 .sheet {
   position: relative;
   overflow-x: auto;
@@ -482,6 +504,32 @@ select {
 
 .frame-btn:hover {
   color: var(--ink);
+}
+
+/* Clicking a row name selects that shape. */
+.track-name {
+  cursor: pointer;
+}
+
+/* Diamonds can be dragged sideways to retime. touch-action: none so a touch drag moves the
+   key instead of scrolling the sheet (empty cells still scroll it). */
+.track-cell.key {
+  cursor: ew-resize;
+  touch-action: none;
+}
+
+/* The selected key (what Delete removes): a blue ring around the diamond. ::before, because
+   ::after is the diamond itself. */
+.track-cell.key-selected::before {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 0.95rem;
+  height: 0.95rem;
+  border: 2px solid var(--blue);
+  border-radius: 2px;
+  transform: translate(-50%, -50%) rotate(45deg);
 }
 
 .track-cell.key::after {

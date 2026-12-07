@@ -8,12 +8,18 @@ function el(tag, className, text) {
   return node;
 }
 
-export function createDopeSheet(root, scene, { onSeek }) {
+// Callbacks (the sheet never edits the scene itself; main.js decides what a click means):
+//   onSeek(frame)              a frame number or an empty cell was clicked
+//   onSelectShape(id)          a row name was clicked
+//   onSelectKey(id, frame)     a key diamond was clicked
+export function createDopeSheet(root, scene, { onSeek, onSelectShape = () => {}, onSelectKey = () => {} }) {
   const scroller = root.parentElement;
   let columns = [];
   let current = -1;
   let selectedId = null;
+  let selectedKey = null; // { shapeId, frame } or null
   let names = new Map(); // shape id -> its row's name cell
+  let rows = new Map(); // shape id -> its row's cells, indexed by frame
 
   // Thicker lines every 6 frames (a quarter second at 24 fps) and every second.
   function markRhythm(cell, f) {
@@ -26,6 +32,7 @@ export function createDopeSheet(root, scene, { onSeek }) {
     root.style.setProperty('--frames', scene.frameCount);
     columns = Array.from({ length: scene.frameCount }, () => []);
     names = new Map();
+    rows = new Map();
 
     root.append(el('div', 'corner', 'Frame'));
     for (let f = 0; f < scene.frameCount; f++) {
@@ -41,22 +48,32 @@ export function createDopeSheet(root, scene, { onSeek }) {
 
     for (const shape of scene.shapes) {
       const name = el('div', 'track-name', shape.name);
+      name.dataset.shapeId = shape.id;
+      name.title = `Select ${shape.name}`;
       name.classList.toggle('selected', shape.id === selectedId);
       names.set(shape.id, name);
       root.append(name);
       const keys = new Set(shape.keyframes.map((k) => k.frame));
+      const cells = [];
       for (let f = 0; f < scene.frameCount; f++) {
         const cell = el('div', 'cell track-cell');
         cell.dataset.frame = f;
+        cell.dataset.shapeId = shape.id;
         if (keys.has(f)) {
           cell.classList.add('key');
-          cell.title = `${shape.name}: keyframe on frame ${f + 1}`;
+          cell.title = `${shape.name}: keyframe on frame ${f + 1}. Drag to retime, Delete to remove.`;
         }
         markRhythm(cell, f);
         root.append(cell);
         columns[f].push(cell);
+        cells.push(cell);
       }
+      rows.set(shape.id, cells);
     }
+    // Rebuilding makes new cells, so the selected key's ring has to be put back.
+    const key = selectedKey;
+    selectedKey = null;
+    setSelectedKey(key);
     const was = current;
     current = -1;
     if (was >= 0) setCurrent(was);
@@ -89,11 +106,33 @@ export function createDopeSheet(root, scene, { onSeek }) {
     selectedId = id;
   }
 
+  // Rings one key diamond (the one Delete removes). `key` is { shapeId, frame } or null.
+  function setSelectedKey(key) {
+    const cellOf = (k) => (k ? rows.get(k.shapeId)?.[k.frame] : null);
+    if (key?.shapeId === selectedKey?.shapeId && key?.frame === selectedKey?.frame) return;
+    cellOf(selectedKey)?.classList.remove('key-selected');
+    cellOf(key)?.classList.add('key-selected');
+    selectedKey = key ? { ...key } : null;
+  }
+
+  // The frame column under a screen x position (for dragging diamonds), unclamped.
+  // From the frame-number buttons, which are exactly one column wide.
+  function frameAt(clientX) {
+    const first = columns[0]?.[0];
+    if (!first) return null;
+    const r = first.getBoundingClientRect();
+    return Math.floor((clientX - r.left) / r.width);
+  }
+
   root.addEventListener('click', (e) => {
+    const name = e.target.closest('.track-name');
+    if (name) return onSelectShape(name.dataset.shapeId);
+    const key = e.target.closest('.track-cell.key');
+    if (key) return onSelectKey(key.dataset.shapeId, Number(key.dataset.frame));
     const target = e.target.closest('[data-frame]');
     if (target) onSeek(Number(target.dataset.frame));
   });
 
   build();
-  return { setCurrent, setSelected, rebuild: build };
+  return { setCurrent, setSelected, setSelectedKey, frameAt, rebuild: build };
 }

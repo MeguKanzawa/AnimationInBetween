@@ -2,12 +2,24 @@ import { buildDemoScene } from './demo-scene.js';
 import { drawScene } from './renderer.js';
 import { Playback } from './playback.js';
 import { createDopeSheet } from './dopesheet.js';
-import { setKeyframe, removeKeyframe, serializeScene, loadScene, findSegment } from './scene.js';
+import {
+  createShape,
+  setKeyframe,
+  removeKeyframe,
+  serializeScene,
+  loadScene,
+  findSegment,
+  uniqueId,
+  uniqueName,
+  keyAllAt,
+  moveKeyframe,
+  retimeRange,
+} from './scene.js';
 import { createCurveEditor } from './curve-editor.js';
 import { parseTiming, formatTiming } from './easing.js';
 import { hitTest } from './hittest.js';
 import { createHistory } from './history.js';
-import { editShape, snapshotEdit, copyKeyframes } from './commands.js';
+import { editShape, snapshotEdit, copyKeyframes, addShape, deleteShape } from './commands.js';
 import {
   handlePositions,
   hitHandle,
@@ -70,6 +82,14 @@ let selectedId = null;
 
 const selectedShape = () => scene.shapes.find((s) => s.id === selectedId) ?? null;
 
+// The key diamond picked on the dope sheet, as { shapeId, frame }, or null. Delete removes
+// this key if there is one, and the selected shape otherwise. Clicking the stage clears it.
+let selectedKey = null;
+
+// While a key diamond is being dragged along the dope sheet (step 7):
+//   { shapeId, from, current, range: { min, max }, startX, before (keyframes), moved }
+let keyDrag = null;
+
 const playback = new Playback({ fps: scene.fps, frameCount: scene.frameCount, onFrame: render });
 playback.onStateChange = (playing) => {
   ui.play.textContent = playing ? 'Pause' : 'Play';
@@ -80,6 +100,18 @@ const sheet = createDopeSheet($('sheet'), scene, {
   onSeek: (f) => {
     playback.pause();
     playback.seek(f);
+  },
+  onSelectShape: (id) => {
+    selectedId = id;
+    selectedKey = null;
+    render();
+  },
+  // A diamond: select its shape and that key, and jump to it so its pose is on screen.
+  onSelectKey: (id, frame) => {
+    selectedId = id;
+    selectedKey = { shapeId: id, frame };
+    playback.pause();
+    playback.seek(frame); // renders
   },
 });
 
@@ -272,6 +304,118 @@ propsForm.addEventListener('change', (e) => {
   render();
 });
 
+// ---- Adding and deleting shapes and keys --------------------------------------------
+// Every edit goes through the history (`edits.run`), then the dope sheet is rebuilt
+// (rows or diamonds changed) and render() refreshes everything else.
+
+const shapeActions = {
+  addRect: $('add-rect'),
+  addCircle: $('add-circle'),
+  addKey: $('add-key'),
+  deleteKey: $('delete-key'),
+  deleteShape: $('delete-shape'),
+};
+
+const SHAPE_LABELS = { rect: 'Rectangle', circle: 'Circle' };
+
+// A new shape in the middle of the stage, with no keys: it stays put until you move it,
+// and the first drag (or field edit) gives it its first key. Added on top, and selected.
+function addNewShape(type) {
+  if (dragging()) return;
+  const shape = createShape({
+    id: uniqueId(scene, type),
+    name: uniqueName(scene, SHAPE_LABELS[type]),
+    type,
+    base: { x: scene.width / 2, y: scene.height / 2 },
+  });
+  edits.run(addShape(scene, shape));
+  selectedId = shape.id;
+  selectedKey = null;
+  sheet.rebuild();
+  render();
+}
+
+function deleteSelectedShape() {
+  const shape = selectedShape();
+  if (!shape || dragging()) return;
+  edits.run(deleteShape(scene, shape.id));
+  selectedId = null;
+  selectedKey = null;
+  sheet.rebuild();
+  render();
+}
+
+// "Set key": a key on the frame on screen that holds the pose already there.
+function addKeyHere() {
+  const shape = selectedShape();
+  if (!shape || dragging()) return;
+  playback.pause();
+  const frame = shownFrame(playback.frame);
+  if (shape.keyframes.some((k) => k.frame === frame)) return; // already keyed
+  const cmd = editShape(scene, shape.id, 'Add key', (s) => keyAllAt(s, frame));
+  cmd.frame = frame;
+  edits.run(cmd);
+  selectedKey = { shapeId: shape.id, frame }; // so Delete right after takes it back out
+  sheet.rebuild();
+  render();
+}
+
+function deleteKey(shapeId, frame) {
+  const shape = shapeById(shapeId);
+  if (!shape || dragging() || !shape.keyframes.some((k) => k.frame === frame)) return;
+  const cmd = editShape(scene, shapeId, 'Delete key', (s) => removeKeyframe(s, frame));
+  cmd.frame = frame; // undo jumps back to where the key was
+  edits.run(cmd);
+  selectedKey = null;
+  sheet.rebuild();
+  render();
+}
+
+// Alt+Left/Right: move the selected key one frame, within its neighbours. One undo step each.
+function nudgeSelectedKey(step) {
+  if (!selectedKey || dragging()) return;
+  const { shapeId, frame } = selectedKey;
+  const shape = shapeById(shapeId);
+  const range = shape && retimeRange(shape, frame, scene.frameCount);
+  const to = frame + step;
+  if (!range || to < range.min || to > range.max) return;
+  const cmd = editShape(scene, shapeId, 'Retime key', (s) => moveKeyframe(s, frame, to));
+  cmd.frame = frame; // undo shows the key back where it was
+  edits.run(cmd);
+  selectedKey = { shapeId, frame: to };
+  sheet.rebuild();
+  playback.pause();
+  playback.seek(to); // follow the key, so its pose stays on screen
+}
+
+shapeActions.addRect.addEventListener('click', () => addNewShape('rect'));
+shapeActions.addCircle.addEventListener('click', () => addNewShape('circle'));
+shapeActions.addKey.addEventListener('click', addKeyHere);
+shapeActions.deleteKey.addEventListener('click', () => deleteKey(selectedId, shownFrame(playback.frame)));
+shapeActions.deleteShape.addEventListener('click', deleteSelectedShape);
+
+// scene --> buttons. Runs from render(). Everything is disabled mid-drag, like undo.
+function syncShapeActions() {
+  const shape = selectedShape();
+  const busy = dragging();
+  const keyedHere = !!shape && shape.keyframes.some((k) => k.frame === shownFrame(playback.frame));
+  shapeActions.addRect.disabled = busy;
+  shapeActions.addCircle.disabled = busy;
+  shapeActions.addKey.disabled = !shape || keyedHere || busy;
+  shapeActions.deleteKey.disabled = !keyedHere || busy;
+  shapeActions.deleteShape.disabled = !shape || busy;
+}
+
+// Selection can point at things an edit took away: undoing "Add circle" removes the selected
+// shape, undoing a retime moves the selected key off its frame. Drop those, so the panel
+// never shows a shape that isn't there and Delete never targets a key that isn't there.
+function dropStaleSelection() {
+  if (!selectedShape()) selectedId = null;
+  if (selectedKey && !shapeById(selectedKey.shapeId)?.keyframes.some((k) => k.frame === selectedKey.frame)) {
+    selectedKey = null;
+  }
+}
+
 // panel --> scene: the fill color. The picker fires `input` live while you move around in
 // it and `change` once when you settle on a color (in Chrome and Firefox, when it closes).
 // So it's handled like a drag: snapshot on the first `input`, update the scene live, and
@@ -349,6 +493,7 @@ propsForm.addEventListener('keydown', (e) => {
 propsForm.addEventListener('submit', (e) => e.preventDefault());
 
 function render() {
+  dropStaleSelection();
   const f = playback.frame;
   drawScene(ctx, scene, shownFrame(f), {
     onionSkin: ui.onion.checked,
@@ -358,10 +503,12 @@ function render() {
   });
   sheet.setCurrent(f);
   sheet.setSelected(selectedId); // highlights the row of the shape the panel is showing
+  sheet.setSelectedKey(selectedKey); // rings the diamond Delete would remove
   ui.frameReadout.textContent = `Frame ${f + 1} of ${scene.frameCount}`;
   ui.timeReadout.textContent = `${(f / scene.fps).toFixed(2)} s`;
   syncCurveEditor();
   syncPropsPanel();
+  syncShapeActions();
   // Scene -> UI, like everything else here: grey out when there's nothing to undo or redo.
   ui.undo.disabled = !edits.canUndo;
   ui.redo.disabled = !edits.canRedo;
@@ -396,8 +543,9 @@ ui.exportFrame.addEventListener('click', exportFrame);
 // Undo and redo, shared by the keyboard shortcuts and the buttons. Always the one `edits`
 // history: a new createHistory() would be empty. Undo can add or remove keys, so the dope
 // sheet is rebuilt, not just redrawn. Returns early when there was nothing to do.
-// Mid-drag (curve handle, stage, or color picker), the drag's "before" snapshot would no longer match.
-const dragging = () => drag !== null || stageDrag !== null || colorEdit !== null;
+// Mid-drag (curve handle, stage, color picker, or key diamond), the drag's "before" snapshot
+// would no longer match.
+const dragging = () => drag !== null || stageDrag !== null || colorEdit !== null || keyDrag !== null;
 function undo() {
   if (dragging()) return;
   refreshAfterEdit(edits.undo());
@@ -425,15 +573,22 @@ window.addEventListener('keydown', (e) => {
   const inControl = e.target.closest('input, select, textarea');
   const undoKey = (e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'z';
   const redoKey = ((e.ctrlKey || e.metaKey) && e.shiftKey && !e.altKey && e.key.toLowerCase() === 'z') || ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y');
+  const plain = !e.ctrlKey && !e.metaKey && !e.altKey;
   if (e.key === 'Escape' && stageDrag) {
     e.preventDefault();
     cancelStageDrag();
+  } else if (e.key === 'Escape' && keyDrag) {
+    e.preventDefault();
+    cancelKeyDrag();
   } else if (e.code === 'Space') {
     if (inControl || e.target.closest('button')) return; // let focused controls handle Space
     e.preventDefault();
     playback.toggle();
   } else if (inControl) {
     return;
+  } else if (e.altKey && selectedKey && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
+    e.preventDefault();
+    nudgeSelectedKey(e.key === 'ArrowLeft' ? -1 : 1);
   } else if (e.key === 'ArrowLeft' || e.key === ',') {
     e.preventDefault();
     playback.step(-1);
@@ -448,6 +603,14 @@ window.addEventListener('keydown', (e) => {
   } else if (redoKey) {
     e.preventDefault();
     redo();
+  } else if (plain && (e.key === 'Delete' || e.key === 'Backspace')) {
+    // The selected key if there is one, otherwise the selected shape.
+    e.preventDefault();
+    if (selectedKey) deleteKey(selectedKey.shapeId, selectedKey.frame);
+    else deleteSelectedShape();
+  } else if (plain && e.key.toLowerCase() === 'k') {
+    e.preventDefault();
+    addKeyHere();
   }
 });
 
@@ -505,15 +668,21 @@ function refreshCursor() {
   canvas.style.cursor = lastPoint ? hoverCursor(lastPoint) : '';
 }
 
+// A side-panel field (properties or timing) with uncommitted text: commit it now, to the
+// shape it belongs to. Called first thing on a press on the stage or a key diamond: the
+// browser would only fire the field's change event after that handler, once the selection
+// (and maybe a drag's undo snapshot) had already moved on.
+function commitPanelEdits() {
+  if (sidePanel.contains(document.activeElement)) document.activeElement.blur();
+  finishColorEdit(); // same for a color still being picked (blur doesn't fire its change)
+}
+
 // Press on the stage: grab a handle of the selected shape, or select (and grab) the shape
 // under the pointer, or deselect on empty paper.
 canvas.addEventListener('pointerdown', (e) => {
   if (e.button !== 0) return; // primary button only (no right-click drags)
-  // A side-panel field (properties or timing) with uncommitted text: commit it now, to the
-  // shape it belongs to. The browser would only fire its change event after this handler,
-  // once the selection (and maybe a drag's undo snapshot) had already moved on.
-  if (sidePanel.contains(document.activeElement)) document.activeElement.blur();
-  finishColorEdit(); // same for a color still being picked (blur doesn't fire its change)
+  commitPanelEdits();
+  selectedKey = null; // clicking the stage clears the key selection (Delete then means the shape)
   const point = scenePoint(e);
   lastPoint = point;
   // shownFrame, so "on twos" hits and keys what's actually on screen.
@@ -633,6 +802,106 @@ function cancelStageDrag() {
 canvas.addEventListener('pointerup', endStageDrag);
 canvas.addEventListener('pointercancel', cancelStageDrag);
 
+// ---- Dragging key diamonds along the dope sheet to retime them ------------------------
+// Like the stage drag: snapshot on pointerdown, move the key live, ONE undo step on release.
+// The key may move only between its neighbours (retimeRange), so keys never swap or stack.
+const sheetRoot = $('sheet');
+
+// After a real drag the browser still fires a click on release, which would select or seek
+// again. This swallows that one click; it's reset on every press, so it can't go stale.
+let justDragged = false;
+
+sheetRoot.addEventListener('pointerdown', (e) => {
+  justDragged = false;
+  if (e.button !== 0) return;
+  const cell = e.target.closest('.track-cell.key');
+  if (!cell || dragging()) return;
+  commitPanelEdits();
+  const shape = shapeById(cell.dataset.shapeId);
+  const from = Number(cell.dataset.frame);
+  const range = shape && retimeRange(shape, from, scene.frameCount);
+  if (!range) return;
+  keyDrag = {
+    shapeId: shape.id,
+    from,
+    current: from,
+    range,
+    startX: e.clientX,
+    before: copyKeyframes(shape.keyframes),
+    moved: false,
+  };
+  // On the sheet itself, not the cell: rebuild() replaces the cells mid-drag.
+  sheetRoot.setPointerCapture(e.pointerId);
+});
+
+sheetRoot.addEventListener('pointermove', (e) => {
+  if (!keyDrag) return;
+  // A plain click (selecting the key) shouldn't retime it by accident.
+  if (!keyDrag.moved) {
+    if (Math.abs(e.clientX - keyDrag.startX) < MOVE_THRESHOLD_PX) return;
+    keyDrag.moved = true;
+    playback.pause();
+    selectedId = keyDrag.shapeId;
+  }
+  const shape = shapeById(keyDrag.shapeId);
+  const at = sheet.frameAt(e.clientX);
+  if (!shape || at === null) return;
+  const to = Math.max(keyDrag.range.min, Math.min(keyDrag.range.max, at));
+  if (to === keyDrag.current || !moveKeyframe(shape, keyDrag.current, to)) return;
+  keyDrag.current = to;
+  selectedKey = { shapeId: shape.id, frame: to };
+  sheet.rebuild();
+  playback.seek(to); // the playhead follows the key, so its pose is on screen (renders)
+});
+
+function endKeyDrag() {
+  if (!keyDrag) return;
+  const { shapeId, from, current, before, moved } = keyDrag;
+  keyDrag = null;
+  if (moved) {
+    justDragged = true;
+    const shape = shapeById(shapeId);
+    if (shape && current !== from) {
+      // record, not run: the key already moved live during the drag.
+      const cmd = snapshotEdit(scene, shapeId, 'Retime key', before, shape.keyframes);
+      cmd.frame = from; // undo shows the key back where it was
+      edits.record(cmd);
+    }
+  }
+  render(); // re-enables the buttons and Undo
+}
+
+// Escape or a lost pointer: put the key back and record nothing.
+function cancelKeyDrag() {
+  if (!keyDrag) return;
+  const { shapeId, from, before, moved } = keyDrag;
+  keyDrag = null;
+  const shape = shapeById(shapeId);
+  if (moved && shape) {
+    justDragged = true;
+    shape.keyframes.splice(0, shape.keyframes.length, ...copyKeyframes(before));
+    selectedKey = { shapeId, frame: from };
+    sheet.rebuild();
+    playback.seek(from); // renders
+  } else {
+    render();
+  }
+}
+
+sheetRoot.addEventListener('pointerup', endKeyDrag);
+sheetRoot.addEventListener('pointercancel', cancelKeyDrag);
+// Capture phase, so it runs before the dope sheet's own click handler. A keyboard "click"
+// (Enter on a frame button, detail 0) is never a drag release, so it's never swallowed.
+sheetRoot.addEventListener(
+  'click',
+  (e) => {
+    if (!justDragged || e.detail === 0) return;
+    justDragged = false;
+    e.stopImmediatePropagation();
+  },
+  true,
+);
+
 window.addEventListener('resize', () => {
   sizeCanvas();
   render();
@@ -658,6 +927,9 @@ window.inbetween = {
     drag = null;
     stageDrag = null;
     colorEdit = null; // its snapshot is of the old scene
+    keyDrag = null;
+    selectedKey = null;
+    justDragged = false;
     if (!scene.shapes.some((s) => s.id === selectedId)) selectedId = null;
     playback.fps = scene.fps;
     playback.frameCount = scene.frameCount;

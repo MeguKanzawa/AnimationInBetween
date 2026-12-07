@@ -6,7 +6,7 @@
 //
 // Frames are 0-based internally. The UI shows them 1-based, like an exposure sheet.
 
-import { sampleShape } from './interpolate.js';
+import { sampleShape, keyedProperties } from './interpolate.js';
 
 export const DEFAULT_PROPS = {
   x: 0,
@@ -102,4 +102,69 @@ export function findSegment(shape, frame) {
   }
   if (from === null || to === null) { return null }
   return {from, to}
+}
+
+// ---- Adding shapes -----------------------------------------------------------------
+
+// An id no shape in the scene has yet: 'circle-1', then 'circle-2', ...
+// createShape's own counter (nextId) can't be used: it starts at 1 on every page load and
+// knows nothing about the ids in a loaded scene, so it could hand out one that's taken.
+export function uniqueId(scene, prefix) {
+  const taken = new Set(scene.shapes.map((s) => s.id));
+  let n = 1;
+  while (taken.has(`${prefix}-${n}`)) n++;
+  return `${prefix}-${n}`;
+}
+
+// A display name for the dope sheet: 'Circle', then 'Circle 2', 'Circle 3', ...
+export function uniqueName(scene, base) {
+  const taken = new Set(scene.shapes.map((s) => s.name));
+  if (!taken.has(base)) return base;
+  let n = 2;
+  while (taken.has(`${base} ${n}`)) n++;
+  return `${base} ${n}`;
+}
+
+// ---- Keys ----------------------------------------------------------------------------
+
+// Adds a key on `frame` that holds the pose already there (a "set key" button):
+//   - which properties: every one the shape already animates, or x and y if it has no keys;
+//   - values: sampled at `frame`, so the frame looks exactly the same afterwards;
+//   - ease: copied from the segment being split, so an eased segment doesn't turn half
+//     linear. Splitting an ease-in-out still gives two ease-in-outs (it slows down in the
+//     middle); real tools have the same issue, which is why animators key poses first.
+export function keyAllAt(shape, frame) {
+  const tracked = [...keyedProperties(shape.keyframes)];
+  const props = tracked.length > 0 ? tracked : ['x', 'y'];
+  const state = sampleShape(shape, frame);
+  const values = Object.fromEntries(props.map((p) => [p, state[p]]));
+  const ease = findSegment(shape, frame)?.from.ease;
+  // A copy: a bezier array or per-property object must not be shared by two keys.
+  return setKeyframe(shape, frame, values, ease === undefined ? undefined : JSON.parse(JSON.stringify(ease)));
+}
+
+// Moves the key on `from` to `to`, keeping its values and ease. Returns false (and changes
+// nothing) if there's no key on `from`, `to` isn't a frame, or another key is already on
+// `to`: two keys on one frame would make the timing ambiguous.
+export function moveKeyframe(shape, from, to) {
+  const key = shape.keyframes.find((k) => k.frame === from);
+  if (!key || !Number.isInteger(to) || to < 0) return false;
+  if (to === from) return true;
+  if (shape.keyframes.some((k) => k.frame === to)) return false;
+  key.frame = to;
+  shape.keyframes.sort((a, b) => a.frame - b.frame);
+  return true;
+}
+
+// How far the key on `frame` may be dragged: strictly between its neighbours (so keys
+// never swap order or land on each other) and inside the timeline. null if there's no key.
+export function retimeRange(shape, frame, frameCount) {
+  const i = shape.keyframes.findIndex((k) => k.frame === frame);
+  if (i < 0) return null;
+  const prev = shape.keyframes[i - 1];
+  const next = shape.keyframes[i + 1];
+  return {
+    min: prev ? prev.frame + 1 : 0,
+    max: Math.min(next ? next.frame - 1 : Infinity, frameCount - 1),
+  };
 }
