@@ -83,13 +83,14 @@ const sheet = createDopeSheet($('sheet'), scene, {
   },
 });
 
-// Which shape the curve editor shows (hardcoded for now). `let`, because loading a scene
-// replaces the shape objects, so this has to be looked up again (see inbetween.load).
-const findCurveShape = () => scene.shapes.find((s) => s.id === 'box') ?? null;
-let curveShape = findCurveShape();
+// The curve editor shows the selected shape's segment at the playhead: `seg` is that
+// segment ({ from, to } keys) and `segShapeId` the shape it belongs to. Both are set by
+// syncCurveEditor on every render, so they follow the selection, the playhead and undo.
 let seg = null;
+let segShapeId = null;
+const shapeById = (id) => scene.shapes.find((s) => s.id === id) ?? null;
 
-// While a curve handle is being dragged: the shape's keyframes from before the drag,
+// While a curve handle is being dragged: which shape, its keyframes from before the drag,
 // and the segment's start frame (where undo will move the playhead back to).
 let drag = null;
 
@@ -107,18 +108,24 @@ const editor = createCurveEditor(document.getElementById('curve'), {
     if (!seg) return;
     playback.pause(); // editing while playing would hop between segments mid-drag
     // First move of this drag: snapshot before writing anything.
-    if (!drag) drag = { before: copyKeyframes(curveShape.keyframes), frame: seg.from.frame };
+    if (!drag) {
+      const shape = shapeById(segShapeId);
+      if (!shape) return;
+      // The shape's id is saved, so the undo step goes to the shape that was dragged.
+      drag = { shapeId: shape.id, before: copyKeyframes(shape.keyframes), frame: seg.from.frame };
+    }
     writeEase(seg.from, ease);
     render();
   },
   onChangeEnd: () => {
     if (!drag) return;
-    const { before, frame } = drag;
+    const { shapeId, before, frame } = drag;
     drag = null;
+    const shape = shapeById(shapeId);
     // Dragged away and back to the same spot: nothing changed, so nothing to undo.
-    if (JSON.stringify(before) === JSON.stringify(curveShape.keyframes)) return;
+    if (!shape || JSON.stringify(before) === JSON.stringify(shape.keyframes)) return;
     // record, not run: the edit already happened live during the drag.
-    const cmd = snapshotEdit(scene, curveShape.id, 'Drag easing', before, curveShape.keyframes);
+    const cmd = snapshotEdit(scene, shapeId, 'Drag easing', before, shape.keyframes);
     cmd.frame = frame;
     edits.record(cmd);
     render(); // enables the Undo button
@@ -128,7 +135,7 @@ const editor = createCurveEditor(document.getElementById('curve'), {
 // timing text --> scene: user typed or pasted a CSS timing and pressed Enter (or left the field)
 const timingInput = $('timing-editor');
 timingInput.addEventListener('change', () => {
-  if (!seg) return;
+  if (!seg || !shapeById(segShapeId)) return;
   const text = timingInput.value.trim();
   // Unchanged named ease (like 'easeOutBounce'): nothing to do, and not an error.
   if (text === readEase(seg.from)) {
@@ -145,7 +152,7 @@ timingInput.addEventListener('change', () => {
   // Through the history so it can be undone. The key is found by frame inside the edit,
   // because undo swaps in fresh key objects and seg.from may be an old one by then.
   const frame = seg.from.frame;
-  const cmd = editShape(scene, curveShape.id, 'Change easing', (shape) => {
+  const cmd = editShape(scene, segShapeId, 'Change easing', (shape) => {
     writeEase(shape.keyframes.find((k) => k.frame === frame), value);
   });
   cmd.frame = frame; // where undo moves the playhead back to
@@ -153,11 +160,21 @@ timingInput.addEventListener('change', () => {
   render(); // render -> syncCurveEditor redraws the curve with the new value
 });
 
-// scene --> editor and timing text: shows the segment under the playhead
+// scene --> editor and timing text: the selected shape's segment under the playhead.
+// When the playhead is ON a key, that's the segment starting there, so the curve shows
+// that key's ease.
+const curveNote = $('curve-note');
 function syncCurveEditor() {
-  seg = curveShape ? findSegment(curveShape, playback.frame) : null;
+  const shape = selectedShape();
+  segShapeId = shape?.id ?? null;
+  // shownFrame, so "on twos" shows the segment that's actually on screen.
+  seg = shape ? findSegment(shape, shownFrame(playback.frame)) : null;
   if (seg) editor.set(readEase(seg.from), seg.to.frame - seg.from.frame);
-  else editor.set('linear', 0); // past the last key, or a shape with no keys
+  else editor.set('linear', 0); // nothing selected, past the last key, or a shape with no keys
+
+  if (!shape) curveNote.textContent = 'Select a shape on the stage';
+  else if (!seg) curveNote.textContent = `${shape.name}: no segment at the playhead`;
+  else curveNote.textContent = `${shape.name}, frames ${seg.from.frame + 1}–${seg.to.frame + 1}`;
 
   // Don't overwrite the text while someone is typing in it (this runs every frame during playback).
   if (document.activeElement === timingInput) return;
@@ -168,6 +185,7 @@ function syncCurveEditor() {
 
 // Properties panel: the selected shape's values at the frame on screen. Editing a field
 // keys that one property on that frame (auto-key, like dragging on the stage).
+const sidePanel = document.querySelector('.side-panel');
 const propsForm = $('props-form');
 const propsFields = $('props-fields');
 const propsNote = $('props-note');
@@ -238,8 +256,11 @@ propsForm.addEventListener('change', (e) => {
   // Show the value actually used (a scale of 0 becomes 0.05). render() skips the focused
   // field, so set it here.
   input.value = formatNumber(value);
-  // Same value as already shown: nothing to key, so no key and no undo step.
-  if (value === sampleShape(shape, frame)[prop]) return;
+  // Same value as already shown: nothing to key, so no key and no undo step. Compared with
+  // the shown text too: a field showing 1.15 may stand for 1.1500000000000001, and
+  // committing that unchanged text must not add a key.
+  const current = sampleShape(shape, frame)[prop];
+  if (value === current || String(value) === formatNumber(current)) return;
 
   // Only this one property: tracks are per property, so the others keep interpolating.
   const cmd = editShape(scene, shape.id, `Set ${PROPS[prop].label}`, (s) => {
@@ -309,6 +330,21 @@ fillInput.addEventListener('change', () => {
   finishColorEdit();
 });
 
+// Escape in a number field: throw away the typing, show the scene's value again, and leave
+// the field. (The window's keydown handler ignores keys inside inputs, so this lives here.)
+// Not for the color input: there Escape belongs to the picker.
+propsForm.addEventListener('keydown', (e) => {
+  const input = e.target;
+  const prop = input.dataset?.prop;
+  if (e.key !== 'Escape' || !prop || PROPS[prop].kind !== 'number') return;
+  const shape = selectedShape();
+  if (!shape) return;
+  e.preventDefault();
+  input.value = displayValue(prop, sampleShape(shape, shownFrame(playback.frame))[prop]);
+  input.removeAttribute('aria-invalid');
+  input.blur(); // the value now matches the scene, so the change handler keys nothing
+});
+
 // No submit button, but Enter must never submit the form (that would reload the page).
 propsForm.addEventListener('submit', (e) => e.preventDefault());
 
@@ -321,6 +357,7 @@ function render() {
     pxToScene: pxToScene(),
   });
   sheet.setCurrent(f);
+  sheet.setSelected(selectedId); // highlights the row of the shape the panel is showing
   ui.frameReadout.textContent = `Frame ${f + 1} of ${scene.frameCount}`;
   ui.timeReadout.textContent = `${(f / scene.fps).toFixed(2)} s`;
   syncCurveEditor();
@@ -472,10 +509,10 @@ function refreshCursor() {
 // under the pointer, or deselect on empty paper.
 canvas.addEventListener('pointerdown', (e) => {
   if (e.button !== 0) return; // primary button only (no right-click drags)
-  // A panel field with uncommitted text: commit it now, to the shape it belongs to. The
-  // browser would only fire its change event after this handler, once the selection (and
-  // maybe a drag's undo snapshot) had already moved on.
-  if (propsForm.contains(document.activeElement)) document.activeElement.blur();
+  // A side-panel field (properties or timing) with uncommitted text: commit it now, to the
+  // shape it belongs to. The browser would only fire its change event after this handler,
+  // once the selection (and maybe a drag's undo snapshot) had already moved on.
+  if (sidePanel.contains(document.activeElement)) document.activeElement.blur();
   finishColorEdit(); // same for a color still being picked (blur doesn't fire its change)
   const point = scenePoint(e);
   lastPoint = point;
@@ -621,7 +658,6 @@ window.inbetween = {
     drag = null;
     stageDrag = null;
     colorEdit = null; // its snapshot is of the old scene
-    curveShape = findCurveShape(); // the old shape object is gone
     if (!scene.shapes.some((s) => s.id === selectedId)) selectedId = null;
     playback.fps = scene.fps;
     playback.frameCount = scene.frameCount;

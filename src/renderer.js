@@ -1,7 +1,7 @@
 // Draws a scene at a frame onto a 2D canvas.
 // Everything is drawn in scene coordinates; the canvas transform handles pixel density.
 
-import { sampleScene } from './scene.js';
+import { sampleScene, isAnimated } from './scene.js';
 import { handlePositions, HANDLE_SIZE_PX, ROTATE_GAP_PX } from './handles.js';
 
 // Traditional onion skin colors: past drawings in blue, upcoming drawings in red.
@@ -107,7 +107,7 @@ export function drawScene(
       const f = frame + offset * onionStep;
       if (f < 0 || f >= scene.frameCount) continue;
       for (const { shape, state } of sampleScene(scene, f)) {
-        if (shape.keyframes.length === 0) continue; // static shapes don't need ghosts
+        if (!isAnimated(shape)) continue; // a shape that never changes would ghost onto itself
         drawShape(ctx, shape, state, { color, alpha });
       }
     }

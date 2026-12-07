@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { lerpColor, sampleProperty, sampleShape } from '../src/interpolate.js';
-import { createShape, setKeyframe, removeKeyframe, serializeScene, loadScene, createScene, findSegment } from '../src/scene.js';
+import { createShape, setKeyframe, removeKeyframe, serializeScene, loadScene, createScene, findSegment, isAnimated } from '../src/scene.js';
 
 const keys = [
   { frame: 0, props: { x: 0 }, ease: 'linear' },
@@ -116,4 +116,13 @@ test('short rotation mode takes the short way around', () => {
   assert.equal(sampleProperty(keys, 'rotation', 5, 'short') % 360, 0); // 350° + 10° = 360°, same as 0°
   assert.equal(sampleProperty(keys, 'rotation', 5), 180); // default mode goes the long way
   assert.equal(sampleProperty(keys, 'x', 5, 'short'), 50); // other properties aren't affected
+});
+
+test('isAnimated: needs keys on at least two different frames', () => {
+  const shape = createShape({ id: 'floor' });
+  assert.equal(isAnimated(shape), false); // no keys
+  setKeyframe(shape, 12, { fill: '#ff0000' });
+  assert.equal(isAnimated(shape), false); // one key holds the same value on every frame
+  setKeyframe(shape, 20, { x: 50 });
+  assert.equal(isAnimated(shape), true); // different properties still count: x and fill
 });

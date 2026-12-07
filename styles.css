@@ -418,6 +418,12 @@ select {
   font-weight: 600;
 }
 
+/* The selected shape's row: a blue bar on the left, like the stage's selection outline. */
+.track-name.selected {
+  color: var(--blue);
+  box-shadow: inset 3px 0 0 var(--blue);
+}
+
 .corner {
   color: var(--ink-soft);
   font-weight: 500;

@@ -12,6 +12,8 @@ export function createDopeSheet(root, scene, { onSeek }) {
   const scroller = root.parentElement;
   let columns = [];
   let current = -1;
+  let selectedId = null;
+  let names = new Map(); // shape id -> its row's name cell
 
   // Thicker lines every 6 frames (a quarter second at 24 fps) and every second.
   function markRhythm(cell, f) {
@@ -23,6 +25,7 @@ export function createDopeSheet(root, scene, { onSeek }) {
     root.replaceChildren();
     root.style.setProperty('--frames', scene.frameCount);
     columns = Array.from({ length: scene.frameCount }, () => []);
+    names = new Map();
 
     root.append(el('div', 'corner', 'Frame'));
     for (let f = 0; f < scene.frameCount; f++) {
@@ -37,7 +40,10 @@ export function createDopeSheet(root, scene, { onSeek }) {
     }
 
     for (const shape of scene.shapes) {
-      root.append(el('div', 'track-name', shape.name));
+      const name = el('div', 'track-name', shape.name);
+      name.classList.toggle('selected', shape.id === selectedId);
+      names.set(shape.id, name);
+      root.append(name);
       const keys = new Set(shape.keyframes.map((k) => k.frame));
       for (let f = 0; f < scene.frameCount; f++) {
         const cell = el('div', 'cell track-cell');
@@ -75,11 +81,19 @@ export function createDopeSheet(root, scene, { onSeek }) {
     if (columns[f]) keepVisible(columns[f][0]);
   }
 
+  // Marks the selected shape's row, so it's clear which shape the side panel shows.
+  function setSelected(id) {
+    if (id === selectedId) return;
+    names.get(selectedId)?.classList.remove('selected');
+    names.get(id)?.classList.add('selected');
+    selectedId = id;
+  }
+
   root.addEventListener('click', (e) => {
     const target = e.target.closest('[data-frame]');
     if (target) onSeek(Number(target.dataset.frame));
   });
 
   build();
-  return { setCurrent, rebuild: build };
+  return { setCurrent, setSelected, rebuild: build };
 }

@@ -64,6 +64,13 @@ export function setKeyframe(shape, frame, props, ease) {
   return key;
 }
 
+// Whether the shape can look different on different frames. With no keys, or keys on one
+// frame only, every frame samples the same values (a single key holds before and after),
+// so onion skin ghosts would be identical copies drawn on top of the shape.
+export function isAnimated(shape) {
+  return new Set(shape.keyframes.map((k) => k.frame)).size > 1;
+}
+
 export function removeKeyframe(shape, frame) {
   const i = shape.keyframes.findIndex((k) => k.frame === frame);
   if (i >= 0) shape.keyframes.splice(i, 1);

@@ -12,9 +12,9 @@ What exists: keyframe engine with per-property tracks, easing library including 
 
 **Your first week:** read every file in `src/` (they're short and commented), run the tests, and do the three exercises in the README. You should be able to explain how `sampleProperty` works without looking.
 
-- [ x ] **Make the ball travel.** In `demo-scene.js`, give the ball `x` keyframes so it moves right as it bounces, and make the second bounce lower than the first. Then decide what to do about the loop (stop looping, or bring it back).
-- [ x ] **Add an easing.** Add `easeOutBounce` to `easing.js`, write a test for it, then use it on the box.
-- [ x ] **Experiment from the console.** Open dev tools and try:
+- [x] **Make the ball travel.** In `demo-scene.js`, give the ball `x` keyframes so it moves right as it bounces, and make the second bounce lower than the first. Then decide what to do about the loop (stop looping, or bring it back).
+- [x] **Add an easing.** Add `easeOutBounce` to `easing.js`, write a test for it, then use it on the box.
+- [x] **Experiment from the console.** Open dev tools and try:
    ```js
    const ball = inbetween.scene.shapes[1];
    inbetween.setKeyframe(ball, 30, { fill: '#3e9ccc' });
@@ -27,10 +27,10 @@ What exists: keyframe engine with per-property tracks, easing library including 
 
 Make the interpolation engine something you'd trust.
 
-- [ x ] Easing curve editor: a small canvas where you drag two bézier handles and see the curve, like the one in browser dev tools. Store it as `ease: [x1, y1, x2, y2]` (already supported by `resolveEasing`).
-- [ x ] Shortest-path rotation option (so 350° to 10° turns 20°, not 340°).
+- [x] Easing curve editor: a small canvas where you drag two bézier handles and see the curve, like the one in browser dev tools. Store it as `ease: [x1, y1, x2, y2]` (already supported by `resolveEasing`).
+- [x] Shortest-path rotation option (so 350° to 10° turns 20°, not 340°).
 - [ - ] *skipped* Perceptual color interpolation in OKLab instead of RGB. Compare the two side by side; RGB goes muddy in the middle.
-- [ x ] More tests: edge cases like two keys on the same frame, a single key, negative frames.
+- [x] More tests: edge cases like two keys on the same frame, a single key, negative frames.
 
 **Done when:** you can recreate any CSS animation timing by hand in your tool.
 
@@ -40,10 +40,10 @@ Make the interpolation engine something you'd trust.
 
 Right now scenes are made in code. This milestone makes the tool usable by someone who isn't you. This is the biggest UI chunk and the part most front-end interviewers will care about.
 
-- [ x ] Click a shape on the canvas to select it (hit-testing: transform the mouse point into the shape's local space).
-- [ x ] Undo and redo. Use the command pattern: every edit is an object with `do()` and `undo()`.
-- [ x ] Drag to move, with handles for scale and rotation. Moving a shape sets a keyframe on the current frame (auto-key).
-- [ ] Properties panel: edit x, y, scale, rotation, fill, ease for the selected keyframe.
+- [x] Click a shape on the canvas to select it (hit-testing: transform the mouse point into the shape's local space).
+- [x] Undo and redo. Use the command pattern: every edit is an object with `do()` and `undo()`.
+- [x] Drag to move, with handles for scale and rotation. Moving a shape sets a keyframe on the current frame (auto-key).
+- [x] Properties panel: edit x, y, scale, rotation, fill, ease for the selected keyframe.
 - [ ] Add and delete shapes and keyframes; drag keyframe diamonds along the dope sheet to retime.
 - [ ] Save and load `.json` files (the data model already serializes).
 
