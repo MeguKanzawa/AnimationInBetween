@@ -8,7 +8,14 @@ import { parseTiming, formatTiming } from './easing.js';
 import { hitTest } from './hittest.js';
 import { createHistory } from './history.js';
 import { editShape, snapshotEdit, copyKeyframes } from './commands.js';
-import { handlePositions, hitHandle, scaleFromHandle, HANDLE_HIT_PX, ROTATE_GAP_PX } from './handles.js';
+import {
+  handlePositions,
+  hitHandle,
+  scaleFromHandle,
+  createRotateDrag,
+  HANDLE_HIT_PX,
+  ROTATE_GAP_PX,
+} from './handles.js';
 import { sampleShape } from './interpolate.js';
 
 const scene = buildDemoScene();
@@ -300,15 +307,19 @@ canvas.addEventListener('pointerdown', (e) => {
   }
 
   if (shape) {
+    const mode = handle ? handle.kind : 'move';
+    const start = sampleShape(shape, frame);
     stageDrag = {
-      mode: handle ? handle.kind : 'move',
+      mode,
       handle,
       shapeId: shape.id,
       frame,
       startPoint: point,
-      start: sampleShape(shape, frame),
+      start,
       before: copyKeyframes(shape.keyframes),
       moved: false,
+      // Rotation needs memory between moves (the angle so far), so it gets its own tracker.
+      rotator: mode === 'rotate' ? createRotateDrag(start, point) : null,
     };
     canvas.setPointerCapture(e.pointerId); // keep getting moves even outside the stage
     playback.pause(); // the keyed frame must stay the one on screen
@@ -340,8 +351,11 @@ canvas.addEventListener('pointermove', (e) => {
     // Corner handle: the math lives in handles.js (tested in Node). Shift keeps proportions.
     const { start, frame, handle } = stageDrag;
     setKeyframe(shape, frame, scaleFromHandle(shape, start, handle, p, { uniform: e.shiftKey }));
+  } else if (stageDrag.mode === 'rotate') {
+    // Rotation handle: turn by how far the pointer has gone round the center. Shift snaps
+    // to 15 degree steps.
+    setKeyframe(shape, stageDrag.frame, stageDrag.rotator.update(p, { snap: e.shiftKey }));
   }
-  // 'rotate' handle: step 6.
 
   render();
 });

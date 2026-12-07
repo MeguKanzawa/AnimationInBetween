@@ -2,6 +2,7 @@
 // Pure math, no canvas, so it runs (and is tested) in Node, like hittest.js.
 
 import { toLocal } from './hittest.js';
+import { angleDelta } from './interpolate.js';
 
 // Handle sizes in CSS pixels, so they look the same at any stage size. Multiply by the
 // stage's scene-units-per-pixel (scene.width / rect.width) before using them in scene space.
@@ -101,6 +102,39 @@ export function scaleFromHandle(shape, start, handle, point, { uniform = false }
   }
 
   return { scaleX: clampScale(scaleX, start.scaleX), scaleY: clampScale(scaleY, start.scaleY) };
+}
+
+// The pointer's angle around a center, in degrees. With y pointing down, angles grow
+// clockwise, the same direction as ctx.rotate, so no sign flip is needed.
+export function pointerAngle(center, point) {
+  return (Math.atan2(point.y - center.y, point.x - center.x) * 180) / Math.PI;
+}
+
+// Snap step for Shift-rotate, in degrees.
+export const ROTATE_SNAP = 15;
+
+// Tracks one rotation drag. Create it at pointerdown with the shape's drag-start state
+// and the pointer's start point, then call update(point) on every move.
+//
+// Why not just start.rotation + (angleNow - angleStart)? atan2 jumps from +180 to -180 on
+// the left side of the shape, so crossing there would spin the shape a full turn. Instead,
+// each move adds the SHORT change since the previous move (angleDelta), which never jumps.
+// That also lets one drag go round several times: two turns is +720, which an animator
+// may want (a wheel spinning twice).
+export function createRotateDrag(start, startPoint) {
+  let last = pointerAngle(start, startPoint);
+  let turned = 0; // total degrees the pointer has gone round the center so far
+  return {
+    update(point, { snap = false } = {}) {
+      const now = pointerAngle(start, point);
+      turned += angleDelta(last, now);
+      last = now;
+      let rotation = start.rotation + turned;
+      // Shift: snap the result (not the change) to 15 degree steps, so 0, 15, 30, ...
+      if (snap) rotation = Math.round(rotation / ROTATE_SNAP) * ROTATE_SNAP;
+      return { rotation };
+    },
+  };
 }
 
 // Keep the start's sign (dragging past the center doesn't flip the shape) and stay at

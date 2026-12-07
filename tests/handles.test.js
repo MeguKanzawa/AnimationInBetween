@@ -1,6 +1,14 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { toScene, handlePositions, hitHandle, scaleFromHandle, MIN_SCALE } from '../src/handles.js';
+import {
+  toScene,
+  handlePositions,
+  hitHandle,
+  scaleFromHandle,
+  MIN_SCALE,
+  pointerAngle,
+  createRotateDrag,
+} from '../src/handles.js';
 import { toLocal } from '../src/hittest.js';
 
 const state = (over = {}) => ({
@@ -151,4 +159,52 @@ test('uniform scaling grows both sides by the bigger factor and keeps proportion
 test('a circle scales by its diameter', () => {
   // radius 50: the bottom-right corner of its box starts at (150, 250).
   near(scaleFromHandle({ type: 'circle' }, state(), bottomRight, { x: 175, y: 250 }), { scaleX: 1.5, scaleY: 1 });
+});
+
+// Rotation drags, around a shape centered at (100, 200).
+const center = state();
+// The point at `deg` degrees around the center (0 = right, 90 = below, since y points down).
+const around = (deg, r = 50) => ({
+  x: 100 + r * Math.cos((deg * Math.PI) / 180),
+  y: 200 + r * Math.sin((deg * Math.PI) / 180),
+});
+const nearDeg = (actual, expected) =>
+  assert.ok(Math.abs(actual - expected) < 1e-9, `rotation ${actual} != ${expected}`);
+
+test('pointerAngle is clockwise with y down, like ctx.rotate', () => {
+  nearDeg(pointerAngle(center, { x: 150, y: 200 }), 0); // right
+  nearDeg(pointerAngle(center, { x: 100, y: 250 }), 90); // below
+  nearDeg(pointerAngle(center, { x: 100, y: 150 }), -90); // above
+});
+
+test('dragging the rotate handle a quarter turn clockwise adds 90 degrees', () => {
+  // The handle starts above the center; drag it round to the right.
+  const drag = createRotateDrag(center, around(-90));
+  nearDeg(drag.update(around(-45)).rotation, 45);
+  nearDeg(drag.update(around(0)).rotation, 90);
+});
+
+test('rotation adds to the shape\'s starting rotation', () => {
+  const drag = createRotateDrag(state({ rotation: 45 }), around(-90));
+  nearDeg(drag.update(around(0)).rotation, 135);
+});
+
+test('crossing the left side does not spin the shape a full turn', () => {
+  // atan2 jumps from +180 to -180 on the left. Going from just above-left to just
+  // below-left is a small counterclockwise move: about -20 degrees, not +340.
+  const drag = createRotateDrag(center, around(-170));
+  nearDeg(drag.update(around(170)).rotation, -20);
+});
+
+test('one drag can go round more than once', () => {
+  const drag = createRotateDrag(center, around(0));
+  let result;
+  for (let deg = 45; deg <= 720; deg += 45) result = drag.update(around(deg));
+  nearDeg(result.rotation, 720);
+});
+
+test('Shift snaps the result to 15 degree steps', () => {
+  const drag = createRotateDrag(state({ rotation: 7 }), around(-90));
+  nearDeg(drag.update(around(0), { snap: true }).rotation, 90); // 97 snaps to 90
+  nearDeg(drag.update(around(1), { snap: false }).rotation, 98); // snapping didn't lose the real angle
 });
