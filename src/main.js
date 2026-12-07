@@ -39,6 +39,12 @@ function sizeCanvas() {
   canvas.height = Math.round(scene.height * dpr);
 }
 
+// Scene units per CSS pixel of the stage. The stage shows 960 scene units at whatever width
+// CSS gives it; the renderer uses this to keep handles a fixed size on screen, and the
+// upcoming drag code will use it for the handle hit radius.
+// (A hidden stage is 0 pixels wide; fall back to 1 instead of dividing by zero.)
+const pxToScene = () => scene.width / (canvas.getBoundingClientRect().width || scene.width);
+
 // "On twos" holds each drawing for 2 frames, which is how much hand-drawn anime is timed.
 let stepping = 1;
 const shownFrame = (f) => Math.floor(f / stepping) * stepping;
@@ -144,7 +150,12 @@ function syncCurveEditor() {
 
 function render() {
   const f = playback.frame;
-  drawScene(ctx, scene, shownFrame(f), { onionSkin: ui.onion.checked, onionStep: stepping, selectedId });
+  drawScene(ctx, scene, shownFrame(f), {
+    onionSkin: ui.onion.checked,
+    onionStep: stepping,
+    selectedId,
+    pxToScene: pxToScene(),
+  });
   sheet.setCurrent(f);
   ui.frameReadout.textContent = `Frame ${f + 1} of ${scene.frameCount}`;
   ui.timeReadout.textContent = `${(f / scene.fps).toFixed(2)} s`;

@@ -2,7 +2,7 @@
 // Pure math, no canvas, so it runs (and is tested) in Node.
 //
 // The renderer draws a shape with translate -> rotate -> scale. To test a point,
-// we undo those three steps in reverse order, moving the point into the shape's
+// undo those three steps in reverse order, moving the point into the shape's
 // local space, where the shape sits at (0, 0), unrotated and unscaled.
 
 import { sampleScene } from './scene.js';

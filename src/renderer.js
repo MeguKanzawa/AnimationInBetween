@@ -2,6 +2,7 @@
 // Everything is drawn in scene coordinates; the canvas transform handles pixel density.
 
 import { sampleScene } from './scene.js';
+import { handlePositions, HANDLE_SIZE_PX, ROTATE_GAP_PX } from './handles.js';
 
 // Traditional onion skin colors: past drawings in blue, upcoming drawings in red.
 const PAST = '#3e9ccc';
@@ -44,19 +45,58 @@ export function drawShape(ctx, shape, s, override) {
   ctx.restore();
 }
 
-// Outline for the selected shape. The path follows the shape's transform, but the stroke is
-// drawn in scene space, so the line keeps the same width however the shape is scaled.
-function drawSelection(ctx, shape, s) {
+// Outline and handles for the selected shape. `px` is scene units per CSS pixel, so every
+// size below is "this many pixels on screen", however big the stage is drawn.
+// The path follows the shape's transform, but the stroke is drawn in scene space, so the
+// line keeps the same width however the shape is scaled.
+function drawSelection(ctx, shape, s, px) {
   ctx.save();
   traceShape(ctx, shape, s);
   ctx.strokeStyle = SELECTION;
-  ctx.lineWidth = 2;
-  ctx.setLineDash([6, 4]);
+  ctx.lineWidth = 2 * px;
+  ctx.setLineDash([6 * px, 4 * px]);
   ctx.stroke();
+  ctx.restore();
+  drawHandles(ctx, shape, s, px);
+}
+
+// handlePositions gives a list of handles in scene space; draw each one as a white shape
+// with a blue outline: squares on the corners, and a circle on a stick for rotation.
+function drawHandles(ctx, shape, s, px) {
+  const handles = handlePositions(shape, s, { rotateGap: ROTATE_GAP_PX * px });
+  const half = (HANDLE_SIZE_PX * px) / 2;
+
+  ctx.save();
+  ctx.strokeStyle = SELECTION;
+  ctx.fillStyle = '#ffffff';
+  ctx.lineWidth = 1.5 * px;
+  for (const h of handles) {
+    if (h.kind === 'rotate') {
+      // The stick first, so the handle's fill covers its end.
+      ctx.beginPath();
+      ctx.moveTo(h.anchor.x, h.anchor.y);
+      ctx.lineTo(h.x, h.y);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(h.x, h.y, half, 0, Math.PI * 2);
+    } else {
+      ctx.beginPath();
+      ctx.rect(h.x - half, h.y - half, half * 2, half * 2);
+    }
+    ctx.fill();
+    ctx.stroke();
+  }
   ctx.restore();
 }
 
-export function drawScene(ctx, scene, frame, { onionSkin = false, onionStep = 1, selectedId = null } = {}) {
+// `pxToScene`: scene units per CSS pixel of the stage (scene.width / its on-screen width).
+// Only the selection uses it, so its outline and handles keep a fixed size on screen.
+export function drawScene(
+  ctx,
+  scene,
+  frame,
+  { onionSkin = false, onionStep = 1, selectedId = null, pxToScene = 1 } = {},
+) {
   const c = ctx.canvas;
   ctx.setTransform(c.width / scene.width, 0, 0, c.height / scene.height, 0, 0);
   ctx.fillStyle = scene.background;
@@ -79,5 +119,5 @@ export function drawScene(ctx, scene, frame, { onionSkin = false, onionStep = 1,
     if (shape.id === selectedId) selected = { shape, state };
   }
   // Drawn last, so the outline stays visible even when other shapes overlap the selection.
-  if (selected) drawSelection(ctx, selected.shape, selected.state);
+  if (selected) drawSelection(ctx, selected.shape, selected.state, pxToScene);
 }

@@ -1,6 +1,13 @@
 // Transform handles for the selected shape: where they are, and which one is under a point.
 // Pure math, no canvas, so it runs (and is tested) in Node, like hittest.js.
 
+// Handle sizes in CSS pixels, so they look the same at any stage size. Multiply by the
+// stage's scene-units-per-pixel (scene.width / rect.width) before using them in scene space.
+// The renderer draws with these and the drag code hit-tests with them, so they stay in step.
+export const HANDLE_SIZE_PX = 9;
+export const ROTATE_GAP_PX = 24;
+export const HANDLE_HIT_PX = 10;
+
 // Local space -> scene space: the reverse of toLocal in hittest.js.
 // toLocal undoes translate -> rotate -> scale, so going back applies them in the
 // renderer's order, innermost first: scale, then rotate, then translate.
