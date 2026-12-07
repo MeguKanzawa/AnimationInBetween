@@ -43,6 +43,11 @@ const ui = {
   timeReadout: $('time-readout'),
 };
 
+// While the fill's color picker is open and being changed, like a drag:
+//   { shapeId, frame, before (keyframes), startFill (the fill shown when picking began) }
+// The picker fires `input` on every color it passes through; all of them become ONE undo step.
+let colorEdit = null;
+
 // Render the canvas at device resolution so it stays sharp on high-DPI screens.
 function sizeCanvas() {
   const dpr = window.devicePixelRatio || 1;
@@ -246,6 +251,64 @@ propsForm.addEventListener('change', (e) => {
   render();
 });
 
+// panel --> scene: the fill color. The picker fires `input` live while you move around in
+// it and `change` once when you settle on a color (in Chrome and Firefox, when it closes).
+// So it's handled like a drag: snapshot on the first `input`, update the scene live, and
+// record one undo step on `change`.
+const fillInput = $('prop-fill');
+
+function startColorEdit() {
+  const shape = selectedShape();
+  if (!shape) return null;
+  playback.pause(); // the keyed frame must stay the one on screen
+  const frame = shownFrame(playback.frame);
+  colorEdit = {
+    shapeId: shape.id, // by id, and fixed: the selection could change before the picker closes
+    frame,
+    before: copyKeyframes(shape.keyframes),
+    startFill: toColorInputValue(sampleShape(shape, frame).fill),
+  };
+  return colorEdit;
+}
+
+fillInput.addEventListener('input', () => {
+  const value = parsePropInput('fill', fillInput.value);
+  if (value === null) return; // can't happen with a color input, but never key junk
+  const edit = colorEdit ?? startColorEdit();
+  const shape = edit && scene.shapes.find((s) => s.id === edit.shapeId);
+  if (!shape) return;
+  setKeyframe(shape, edit.frame, { fill: value });
+  render(); // live preview on the stage (render skips the focused picker itself)
+});
+
+function finishColorEdit() {
+  if (!colorEdit) return;
+  const { shapeId, frame, before, startFill } = colorEdit;
+  colorEdit = null;
+  const shape = scene.shapes.find((s) => s.id === shapeId);
+  if (!shape) return;
+  const finalFill = toColorInputValue(sampleShape(shape, frame).fill);
+  if (finalFill === startFill) {
+    // Back where it started (picked the same color, or the picker was cancelled and
+    // reverted): undo whatever keys the live preview added, and record nothing.
+    shape.keyframes.splice(0, shape.keyframes.length, ...copyKeyframes(before));
+  } else {
+    // record, not run: the edit already happened live while picking.
+    const cmd = snapshotEdit(scene, shapeId, 'Set Fill', before, shape.keyframes);
+    cmd.frame = frame;
+    edits.record(cmd);
+  }
+  sheet.rebuild();
+  render();
+}
+
+fillInput.addEventListener('change', () => {
+  // Some browsers (or a hex typed straight into the picker) give a change with no input
+  // before it: apply it now so it still goes through the one path above.
+  if (!colorEdit) fillInput.dispatchEvent(new Event('input'));
+  finishColorEdit();
+});
+
 // No submit button, but Enter must never submit the form (that would reload the page).
 propsForm.addEventListener('submit', (e) => e.preventDefault());
 
@@ -296,8 +359,8 @@ ui.exportFrame.addEventListener('click', exportFrame);
 // Undo and redo, shared by the keyboard shortcuts and the buttons. Always the one `edits`
 // history: a new createHistory() would be empty. Undo can add or remove keys, so the dope
 // sheet is rebuilt, not just redrawn. Returns early when there was nothing to do.
-// Mid-drag (curve handle or stage), the drag's "before" snapshot would no longer match.
-const dragging = () => drag !== null || stageDrag !== null;
+// Mid-drag (curve handle, stage, or color picker), the drag's "before" snapshot would no longer match.
+const dragging = () => drag !== null || stageDrag !== null || colorEdit !== null;
 function undo() {
   if (dragging()) return;
   refreshAfterEdit(edits.undo());
@@ -413,6 +476,7 @@ canvas.addEventListener('pointerdown', (e) => {
   // browser would only fire its change event after this handler, once the selection (and
   // maybe a drag's undo snapshot) had already moved on.
   if (propsForm.contains(document.activeElement)) document.activeElement.blur();
+  finishColorEdit(); // same for a color still being picked (blur doesn't fire its change)
   const point = scenePoint(e);
   lastPoint = point;
   // shownFrame, so "on twos" hits and keys what's actually on screen.
@@ -556,6 +620,7 @@ window.inbetween = {
     edits.clear();
     drag = null;
     stageDrag = null;
+    colorEdit = null; // its snapshot is of the old scene
     curveShape = findCurveShape(); // the old shape object is gone
     if (!scene.shapes.some((s) => s.id === selectedId)) selectedId = null;
     playback.fps = scene.fps;
