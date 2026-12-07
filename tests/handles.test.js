@@ -8,6 +8,7 @@ import {
   MIN_SCALE,
   pointerAngle,
   createRotateDrag,
+  cursorForHandle,
 } from '../src/handles.js';
 import { toLocal } from '../src/hittest.js';
 
@@ -207,4 +208,31 @@ test('Shift snaps the result to 15 degree steps', () => {
   const drag = createRotateDrag(state({ rotation: 7 }), around(-90));
   nearDeg(drag.update(around(0), { snap: true }).rotation, 90); // 97 snaps to 90
   nearDeg(drag.update(around(1), { snap: false }).rotation, 98); // snapping didn't lose the real angle
+});
+
+test('corner cursors point from the center through the corner', () => {
+  const corners = handlePositions({ type: 'rect' }, state({ width: 40, height: 40 }));
+  const cursorAt = (sx, sy) => cursorForHandle(corners.find((h) => h.sx === sx && h.sy === sy), center);
+  assert.equal(cursorAt(1, 1), 'nwse-resize'); // bottom-right
+  assert.equal(cursorAt(-1, -1), 'nwse-resize'); // top-left: same two-way arrow
+  assert.equal(cursorAt(1, -1), 'nesw-resize'); // top-right
+  assert.equal(cursorAt(-1, 1), 'nesw-resize'); // bottom-left
+});
+
+test('corner cursors turn with the shape', () => {
+  // A square rotated 45 degrees has its corners straight right, down, left and up.
+  const s = state({ width: 40, height: 40, rotation: 45 });
+  const corner = handlePositions({ type: 'rect' }, s).find((h) => h.sx === 1 && h.sy === 1);
+  assert.equal(cursorForHandle(corner, s), 'ns-resize');
+});
+
+test('a very wide shape gets left-right arrows on its corners', () => {
+  const s = state({ width: 960, height: 6 });
+  const corner = handlePositions({ type: 'rect' }, s).find((h) => h.sx === 1 && h.sy === 1);
+  assert.equal(cursorForHandle(corner, s), 'ew-resize');
+});
+
+test('the rotate handle shows an open hand', () => {
+  const rotate = handlePositions({ type: 'rect' }, state()).find((h) => h.kind === 'rotate');
+  assert.equal(cursorForHandle(rotate, state()), 'grab');
 });

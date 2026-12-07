@@ -42,7 +42,7 @@ Right now scenes are made in code. This milestone makes the tool usable by someo
 
 - [ x ] Click a shape on the canvas to select it (hit-testing: transform the mouse point into the shape's local space).
 - [ x ] Undo and redo. Use the command pattern: every edit is an object with `do()` and `undo()`.
-- [ - ] Drag to move, with handles for scale and rotation. Moving a shape sets a keyframe on the current frame (auto-key).
+- [ x ] Drag to move, with handles for scale and rotation. Moving a shape sets a keyframe on the current frame (auto-key).
 - [ ] Properties panel: edit x, y, scale, rotation, fill, ease for the selected keyframe.
 - [ ] Add and delete shapes and keyframes; drag keyframe diamonds along the dope sheet to retime.
 - [ ] Save and load `.json` files (the data model already serializes).

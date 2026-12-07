@@ -409,6 +409,10 @@ select {
   color: var(--ink-soft);
 }
 
+.hint p {
+  margin: 0 0 0.4rem;
+}
+
 @media (max-width: 560px) {
   .topbar {
     flex-direction: column;

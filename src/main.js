@@ -13,6 +13,7 @@ import {
   hitHandle,
   scaleFromHandle,
   createRotateDrag,
+  cursorForHandle,
   HANDLE_HIT_PX,
   ROTATE_GAP_PX,
 } from './handles.js';
@@ -282,23 +283,50 @@ const MOVE_THRESHOLD_PX = 3;
 //   moved:      whether the pointer has gone past MOVE_THRESHOLD_PX yet
 let stageDrag = null;
 
+// The selected shape's handle under the point, as { shape, state, handle }, or null.
+// Shared by pointerdown (what to grab) and hover (which cursor to show), so the two
+// always agree on what's under the pointer.
+function handleUnder(point, frame) {
+  const shape = scene.shapes.find((s) => s.id === selectedId);
+  if (!shape) return null;
+  const state = sampleShape(shape, frame);
+  const px = pxToScene();
+  const handles = handlePositions(shape, state, { rotateGap: ROTATE_GAP_PX * px });
+  const handle = hitHandle(point, handles, HANDLE_HIT_PX * px);
+  return handle ? { shape, state, handle } : null;
+}
+
+// Cursor feedback, so it's clear what a press will do before pressing:
+// a resize arrow over a corner, an open hand over the rotate handle, the move cross over
+// a shape, and the normal arrow over empty paper.
+function hoverCursor(point) {
+  const frame = shownFrame(playback.frame);
+  const grab = handleUnder(point, frame);
+  if (grab) return cursorForHandle(grab.handle, grab.state);
+  return hitTest(scene, frame, point) ? 'move' : '';
+}
+
+// The last pointer position over the stage, so the cursor can be refreshed after a drag
+// ends from the keyboard (Escape), when there's no pointer event to read it from.
+let lastPoint = null;
+function refreshCursor() {
+  canvas.style.cursor = lastPoint ? hoverCursor(lastPoint) : '';
+}
+
 // Press on the stage: grab a handle of the selected shape, or select (and grab) the shape
 // under the pointer, or deselect on empty paper.
 canvas.addEventListener('pointerdown', (e) => {
   if (e.button !== 0) return; // primary button only (no right-click drags)
   const point = scenePoint(e);
+  lastPoint = point;
   // shownFrame, so "on twos" hits and keys what's actually on screen.
   const frame = shownFrame(playback.frame);
-  const px = pxToScene();
 
   // 1. Handles of the selected shape come first: they sit on and outside its edge, where
   //    hitTest would miss the shape (and deselect it) or pick a shape behind.
-  let shape = scene.shapes.find((s) => s.id === selectedId) ?? null;
-  let handle = null;
-  if (shape) {
-    const handles = handlePositions(shape, sampleShape(shape, frame), { rotateGap: ROTATE_GAP_PX * px });
-    handle = hitHandle(point, handles, HANDLE_HIT_PX * px);
-  }
+  const grab = handleUnder(point, frame);
+  let shape = grab?.shape ?? null;
+  const handle = grab?.handle ?? null;
 
   // 2. Otherwise, the topmost shape under the pointer (or nothing).
   if (!handle) {
@@ -323,13 +351,21 @@ canvas.addEventListener('pointerdown', (e) => {
     };
     canvas.setPointerCapture(e.pointerId); // keep getting moves even outside the stage
     playback.pause(); // the keyed frame must stay the one on screen
+    // While dragging: a closed hand for rotating; scale and move keep their hover cursor.
+    canvas.style.cursor = mode === 'rotate' ? 'grabbing' : mode === 'scale' ? cursorForHandle(handle, start) : 'move';
+  } else {
+    canvas.style.cursor = '';
   }
   render();
 });
 
 canvas.addEventListener('pointermove', (e) => {
-  if (!stageDrag) return; // just hovering (cursor feedback comes in step 7)
   const p = scenePoint(e);
+  lastPoint = p;
+  if (!stageDrag) {
+    canvas.style.cursor = hoverCursor(p); // just hovering
+    return;
+  }
   const dx = p.x - stageDrag.startPoint.x;
   const dy = p.y - stageDrag.startPoint.y;
 
@@ -367,6 +403,7 @@ function endStageDrag() {
   if (!stageDrag) return; // a click on empty paper started no drag
   const { moved, shapeId, before, frame, mode } = stageDrag;
   stageDrag = null;
+  refreshCursor(); // back to the hover cursor for whatever is under the pointer now
   if (!moved) return; // a plain click: selection already happened on pointerdown
 
   const shape = scene.shapes.find((s) => s.id === shapeId);
@@ -392,6 +429,7 @@ function cancelStageDrag() {
     shape.keyframes.splice(0, shape.keyframes.length, ...copyKeyframes(before));
     sheet.rebuild();
   }
+  refreshCursor(); // after restoring, so it matches where the shape is now
   render();
 }
 

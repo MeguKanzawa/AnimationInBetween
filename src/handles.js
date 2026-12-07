@@ -144,6 +144,22 @@ function clampScale(value, startValue) {
   return sign * Math.max(MIN_SCALE, value * sign);
 }
 
+// CSS resize cursors, one per 45 degree direction. Each one is a two-way arrow, so a
+// direction and its opposite (0 and 180 degrees) share a cursor.
+const RESIZE_CURSORS = ['ew-resize', 'nwse-resize', 'ns-resize', 'nesw-resize'];
+
+// The cursor to show over a handle. `center` is the shape's state (its x, y).
+// A corner's arrow points from the shape's center out through the corner, so it turns
+// with the shape: on a shape rotated 45 degrees, the corners show up-down and left-right
+// arrows. On a very wide, thin shape it's nearly left-right, which is honest, since
+// dragging that corner mostly changes the width.
+export function cursorForHandle(handle, center) {
+  if (handle.kind === 'rotate') return 'grab';
+  const angle = pointerAngle(center, handle); // y down: 45 is toward the bottom-right
+  const halfTurn = ((angle % 180) + 180) % 180; // 0..180, since the arrow goes both ways
+  return RESIZE_CURSORS[Math.round(halfTurn / 45) % 4];
+}
+
 // The handle within `radius` scene units of the point (the closest, if several), or null.
 // Unlike the curve editor's hitHandle, this returns the handle itself, since the caller
 // needs its kind and corner signs, not just an index.
