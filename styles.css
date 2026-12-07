@@ -196,7 +196,9 @@ body {
   font-weight: 600;
 }
 
-.timing-input {
+/* Text fields in the side panel: the timing box and the property fields share one look. */
+.timing-input,
+.field-input {
   display: block;
   width: 100%;
   min-height: 2.25rem;
@@ -210,13 +212,90 @@ body {
   border-radius: 6px;
 }
 
-.timing-input[aria-invalid="true"] {
+.timing-input[aria-invalid="true"],
+.field-input[aria-invalid="true"] {
   border-color: var(--key);
 }
 
-.timing-input:disabled {
+.timing-input:disabled,
+.field-input:disabled {
   color: var(--ink-soft);
   cursor: not-allowed;
+}
+
+/* Properties panel: label | field | key indicator, one row per property. */
+.props-grid {
+  display: grid;
+  /* minmax(0, ...) lets the fields shrink to the panel; number inputs are wide by default
+     and would otherwise push the panel wider than the curve editor. */
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 0.4rem 0.5rem;
+  align-items: center;
+  /* Fieldsets come with a border, padding, and min-width: min-content; none of it wanted here. */
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.props-grid label {
+  font-weight: 600;
+  font-size: 0.9rem;
+}
+
+.field-input {
+  min-width: 0;
+}
+
+/* The swatch fills the field; the browser draws it inside the padding. */
+.color-input {
+  padding: 0.2rem;
+  cursor: pointer;
+}
+
+/* Key indicator, a small diamond like the dope sheet's:
+   filled = keyed on this frame, outline = animated between keys, hidden = never keyed.
+   Hidden with visibility, not display, so the grid column keeps its width. */
+.key-dot {
+  width: 0.55rem;
+  height: 0.55rem;
+  margin-inline: 0.2rem;
+  transform: rotate(45deg);
+  border: 1.5px solid var(--key);
+  visibility: hidden;
+}
+
+.key-dot.is-key {
+  background: var(--key);
+  visibility: visible;
+}
+
+.key-dot.is-between {
+  visibility: visible;
+}
+
+.props-grid:disabled .key-dot {
+  visibility: hidden;
+}
+
+/* Divider between the Properties and Easing sections. */
+.easing {
+  margin-top: 1rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--desk-edge);
+}
+
+/* For text only screen readers need, like the fieldset's legend. */
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
 }
 
 @media (max-width: 860px) {

@@ -28,21 +28,62 @@
           <canvas id="stage" role="img" aria-label="Animation preview"></canvas>
         </div>
 
-        <aside class="side-panel" aria-labelledby="curve-title">
-          <header class="panel-header">
-            <h2 id="curve-title" class="panel-title">Easing</h2>
-            <p class="panel-note">Box, segment at the playhead</p>
-          </header>
-          <canvas id="curve" role="img" aria-label="Easing curve for the current segment"></canvas>
-          <label class="timing-field" for="timing-editor">Timing</label>
-          <input
-            id="timing-editor"
-            class="timing-input"
-            type="text"
-            placeholder="cubic-bezier(0.42, 0, 0.58, 1)"
-            spellcheck="false"
-            autocomplete="off"
-          />
+        <aside class="side-panel" aria-label="Selected shape">
+          <section class="props" aria-labelledby="props-title">
+            <header class="panel-header">
+              <h2 id="props-title" class="panel-title">Properties</h2>
+              <p id="props-note" class="panel-note">Select a shape on the stage</p>
+            </header>
+            <!-- One row per property: label, field, key indicator (filled = keyed on this frame,
+                 outline = animated between keys, hidden = never keyed). main.js finds the fields
+                 by data-prop and the indicators by data-key-for. -->
+            <form id="props-form" autocomplete="off">
+              <fieldset id="props-fields" class="props-grid" disabled>
+                <legend class="visually-hidden">Values at the current frame</legend>
+
+                <label for="prop-x">X</label>
+                <input id="prop-x" class="field-input" data-prop="x" type="number" step="1" />
+                <span class="key-dot" data-key-for="x"></span>
+
+                <label for="prop-y">Y</label>
+                <input id="prop-y" class="field-input" data-prop="y" type="number" step="1" />
+                <span class="key-dot" data-key-for="y"></span>
+
+                <label for="prop-scaleX">Scale X</label>
+                <input id="prop-scaleX" class="field-input" data-prop="scaleX" type="number" step="0.05" />
+                <span class="key-dot" data-key-for="scaleX"></span>
+
+                <label for="prop-scaleY">Scale Y</label>
+                <input id="prop-scaleY" class="field-input" data-prop="scaleY" type="number" step="0.05" />
+                <span class="key-dot" data-key-for="scaleY"></span>
+
+                <label for="prop-rotation">Rotation °</label>
+                <input id="prop-rotation" class="field-input" data-prop="rotation" type="number" step="1" />
+                <span class="key-dot" data-key-for="rotation"></span>
+
+                <label for="prop-fill">Fill</label>
+                <input id="prop-fill" class="field-input color-input" data-prop="fill" type="color" />
+                <span class="key-dot" data-key-for="fill"></span>
+              </fieldset>
+            </form>
+          </section>
+
+          <section class="easing" aria-labelledby="curve-title">
+            <header class="panel-header">
+              <h2 id="curve-title" class="panel-title">Easing</h2>
+              <p class="panel-note">Box, segment at the playhead</p>
+            </header>
+            <canvas id="curve" role="img" aria-label="Easing curve for the current segment"></canvas>
+            <label class="timing-field" for="timing-editor">Timing</label>
+            <input
+              id="timing-editor"
+              class="timing-input"
+              type="text"
+              placeholder="cubic-bezier(0.42, 0, 0.58, 1)"
+              spellcheck="false"
+              autocomplete="off"
+            />
+          </section>
         </aside>
       </div>
 
