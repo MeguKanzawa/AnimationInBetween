@@ -18,6 +18,7 @@ import {
   ROTATE_GAP_PX,
 } from './handles.js';
 import { sampleShape } from './interpolate.js';
+import { PROPS, parsePropInput, keyState, formatNumber, toColorInputValue } from './properties.js';
 
 const scene = buildDemoScene();
 
@@ -61,6 +62,8 @@ const shownFrame = (f) => Math.floor(f / stepping) * stepping;
 
 // The shape picked on the stage, by id (ids survive save and load; object references don't).
 let selectedId = null;
+
+const selectedShape = () => scene.shapes.find((s) => s.id === selectedId) ?? null;
 
 const playback = new Playback({ fps: scene.fps, frameCount: scene.frameCount, onFrame: render });
 playback.onStateChange = (playing) => {
@@ -158,6 +161,94 @@ function syncCurveEditor() {
   timingInput.removeAttribute('aria-invalid');
 }
 
+// Properties panel: the selected shape's values at the frame on screen. Editing a field
+// keys that one property on that frame (auto-key, like dragging on the stage).
+const propsForm = $('props-form');
+const propsFields = $('props-fields');
+const propsNote = $('props-note');
+const propInputs = [...propsForm.querySelectorAll('[data-prop]')];
+const keyDots = new Map([...propsForm.querySelectorAll('[data-key-for]')].map((d) => [d.dataset.keyFor, d]));
+const KEY_TEXT = {
+  key: 'Keyed on this frame',
+  between: 'Animated: editing adds a key here',
+  base: 'Not animated: editing adds its first key',
+};
+
+// The text a field shows for a sampled value.
+const displayValue = (prop, value) =>
+  PROPS[prop].kind === 'color' ? toColorInputValue(value) : formatNumber(value);
+
+// scene --> panel. Runs from render(), so it follows playback, scrubbing, drags and undo.
+function syncPropsPanel() {
+  const shape = selectedShape();
+  propsFields.disabled = !shape;
+  if (!shape) {
+    propsNote.textContent = 'Select a shape on the stage';
+    for (const input of propInputs) {
+      input.value = ''; // a color input turns this into #000000; it's greyed out anyway
+      input.removeAttribute('aria-invalid');
+    }
+    return;
+  }
+
+  // shownFrame, so "on twos" shows (and keys) the drawing that's actually on screen.
+  const frame = shownFrame(playback.frame);
+  const state = sampleShape(shape, frame);
+  propsNote.textContent = `${shape.name}, frame ${frame + 1}`;
+
+  for (const input of propInputs) {
+    const prop = input.dataset.prop;
+    const keyed = keyState(shape, prop, frame);
+    const dot = keyDots.get(prop);
+    dot.classList.toggle('is-key', keyed === 'key');
+    dot.classList.toggle('is-between', keyed === 'between');
+    dot.title = KEY_TEXT[keyed];
+
+    // Don't overwrite what someone is typing (this runs every frame during playback).
+    if (input === document.activeElement) continue;
+    input.value = displayValue(prop, state[prop]);
+    input.removeAttribute('aria-invalid');
+  }
+}
+
+// panel --> scene: a number field was committed (Enter, leaving the field, or a spinner click).
+// The fill field is a color input and gets its own handling (step 5).
+propsForm.addEventListener('change', (e) => {
+  const input = e.target;
+  const prop = input.dataset.prop;
+  if (!prop || PROPS[prop].kind !== 'number') return;
+  const shape = selectedShape();
+  if (!shape) return;
+
+  const value = parsePropInput(prop, input.value);
+  if (value === null) {
+    // Empty or not a number: flag it and keep the bad text so it can be fixed.
+    input.setAttribute('aria-invalid', 'true');
+    return;
+  }
+  input.removeAttribute('aria-invalid');
+
+  playback.pause(); // the keyed frame must be the one on screen
+  const frame = shownFrame(playback.frame);
+  // Show the value actually used (a scale of 0 becomes 0.05). render() skips the focused
+  // field, so set it here.
+  input.value = formatNumber(value);
+  // Same value as already shown: nothing to key, so no key and no undo step.
+  if (value === sampleShape(shape, frame)[prop]) return;
+
+  // Only this one property: tracks are per property, so the others keep interpolating.
+  const cmd = editShape(scene, shape.id, `Set ${PROPS[prop].label}`, (s) => {
+    setKeyframe(s, frame, { [prop]: value });
+  });
+  cmd.frame = frame; // undo jumps back to the frame that was keyed
+  edits.run(cmd);
+  sheet.rebuild(); // there may be a new key diamond
+  render();
+});
+
+// No submit button, but Enter must never submit the form (that would reload the page).
+propsForm.addEventListener('submit', (e) => e.preventDefault());
+
 function render() {
   const f = playback.frame;
   drawScene(ctx, scene, shownFrame(f), {
@@ -170,6 +261,7 @@ function render() {
   ui.frameReadout.textContent = `Frame ${f + 1} of ${scene.frameCount}`;
   ui.timeReadout.textContent = `${(f / scene.fps).toFixed(2)} s`;
   syncCurveEditor();
+  syncPropsPanel();
   // Scene -> UI, like everything else here: grey out when there's nothing to undo or redo.
   ui.undo.disabled = !edits.canUndo;
   ui.redo.disabled = !edits.canRedo;
@@ -317,6 +409,10 @@ function refreshCursor() {
 // under the pointer, or deselect on empty paper.
 canvas.addEventListener('pointerdown', (e) => {
   if (e.button !== 0) return; // primary button only (no right-click drags)
+  // A panel field with uncommitted text: commit it now, to the shape it belongs to. The
+  // browser would only fire its change event after this handler, once the selection (and
+  // maybe a drag's undo snapshot) had already moved on.
+  if (propsForm.contains(document.activeElement)) document.activeElement.blur();
   const point = scenePoint(e);
   lastPoint = point;
   // shownFrame, so "on twos" hits and keys what's actually on screen.
