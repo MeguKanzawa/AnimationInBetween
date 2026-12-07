@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { toScene, handlePositions, hitHandle } from '../src/handles.js';
+import { toScene, handlePositions, hitHandle, scaleFromHandle, MIN_SCALE } from '../src/handles.js';
 import { toLocal } from '../src/hittest.js';
 
 const state = (over = {}) => ({
@@ -101,4 +101,54 @@ test('hitHandle returns the closest handle within the radius, or null', () => {
   assert.equal(hitHandle({ x: 4, y: 0 }, handles, 8).kind, 'rotate');
   assert.equal(hitHandle({ x: 1, y: 0 }, handles, 8).kind, 'scale');
   assert.equal(hitHandle({ x: 50, y: 50 }, handles, 8), null);
+});
+
+// Scale drags. The rect is 80 x 40 centered at (100, 200), so its bottom-right corner
+// (sx: 1, sy: 1) starts at (140, 220) when unrotated.
+const rect = { type: 'rect' };
+const bottomRight = { kind: 'scale', sx: 1, sy: 1 };
+const topLeft = { kind: 'scale', sx: -1, sy: -1 };
+const near = (actual, expected) => {
+  assert.ok(Math.abs(actual.scaleX - expected.scaleX) < 1e-9, `scaleX ${actual.scaleX} != ${expected.scaleX}`);
+  assert.ok(Math.abs(actual.scaleY - expected.scaleY) < 1e-9, `scaleY ${actual.scaleY} != ${expected.scaleY}`);
+};
+
+test('dragging a corner outward scales so the corner sits under the pointer', () => {
+  // 20 units further right: the half-width goes from 40 to 60.
+  near(scaleFromHandle(rect, state(), bottomRight, { x: 160, y: 220 }), { scaleX: 1.5, scaleY: 1 });
+  // The opposite corner works the same way, with its signs flipped.
+  near(scaleFromHandle(rect, state(), topLeft, { x: 40, y: 170 }), { scaleX: 1.5, scaleY: 1.5 });
+});
+
+test('a rotated shape scales along its own sides, not the screen axes', () => {
+  // Turned 90 degrees, the shape's x axis points down the screen. The bottom-right corner
+  // is at (80, 240); dragging it straight down by 40 stretches scaleX, not scaleY.
+  const s = state({ rotation: 90 });
+  near(scaleFromHandle(rect, s, bottomRight, { x: 80, y: 280 }), { scaleX: 2, scaleY: 1 });
+});
+
+test('scaling works from the drag-start scale, wherever the shape already was', () => {
+  // Already scaled 2x: the corner is at (180, 220). Dragging it to (140, 220) halves it.
+  near(scaleFromHandle(rect, state({ scaleX: 2 }), bottomRight, { x: 140, y: 220 }), { scaleX: 1, scaleY: 1 });
+});
+
+test('dragging past the center stops at MIN_SCALE instead of flipping or reaching zero', () => {
+  near(scaleFromHandle(rect, state(), bottomRight, { x: 50, y: 150 }), { scaleX: MIN_SCALE, scaleY: MIN_SCALE });
+});
+
+test('a flipped shape stays flipped while scaling', () => {
+  // scaleX -1 mirrors the shape, so its sx: 1 corner is on the LEFT, at (60, 220).
+  near(scaleFromHandle(rect, state({ scaleX: -1 }), bottomRight, { x: 40, y: 220 }), { scaleX: -1.5, scaleY: 1 });
+});
+
+test('uniform scaling grows both sides by the bigger factor and keeps proportions', () => {
+  near(scaleFromHandle(rect, state(), bottomRight, { x: 160, y: 220 }, { uniform: true }), { scaleX: 1.5, scaleY: 1.5 });
+  // Starting 2:1 stays 2:1.
+  const s = state({ scaleX: 2, scaleY: 1 });
+  near(scaleFromHandle(rect, s, bottomRight, { x: 180, y: 230 }, { uniform: true }), { scaleX: 3, scaleY: 1.5 });
+});
+
+test('a circle scales by its diameter', () => {
+  // radius 50: the bottom-right corner of its box starts at (150, 250).
+  near(scaleFromHandle({ type: 'circle' }, state(), bottomRight, { x: 175, y: 250 }), { scaleX: 1.5, scaleY: 1 });
 });

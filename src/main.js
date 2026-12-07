@@ -8,7 +8,7 @@ import { parseTiming, formatTiming } from './easing.js';
 import { hitTest } from './hittest.js';
 import { createHistory } from './history.js';
 import { editShape, snapshotEdit, copyKeyframes } from './commands.js';
-import { handlePositions, hitHandle, HANDLE_HIT_PX, ROTATE_GAP_PX } from './handles.js';
+import { handlePositions, hitHandle, scaleFromHandle, HANDLE_HIT_PX, ROTATE_GAP_PX } from './handles.js';
 import { sampleShape } from './interpolate.js';
 
 const scene = buildDemoScene();
@@ -336,8 +336,12 @@ canvas.addEventListener('pointermove', (e) => {
     // y are keyed; the tracks are per property, so scale and rotation keep interpolating.
     const { start, frame } = stageDrag;
     setKeyframe(shape, frame, { x: start.x + dx, y: start.y + dy });
+  } else if (stageDrag.mode === 'scale') {
+    // Corner handle: the math lives in handles.js (tested in Node). Shift keeps proportions.
+    const { start, frame, handle } = stageDrag;
+    setKeyframe(shape, frame, scaleFromHandle(shape, start, handle, p, { uniform: e.shiftKey }));
   }
-  // 'scale' and 'rotate' handles: steps 5 and 6.
+  // 'rotate' handle: step 6.
 
   render();
 });

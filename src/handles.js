@@ -1,6 +1,8 @@
 // Transform handles for the selected shape: where they are, and which one is under a point.
 // Pure math, no canvas, so it runs (and is tested) in Node, like hittest.js.
 
+import { toLocal } from './hittest.js';
+
 // Handle sizes in CSS pixels, so they look the same at any stage size. Multiply by the
 // stage's scene-units-per-pixel (scene.width / rect.width) before using them in scene space.
 // The renderer draws with these and the drag code hit-tests with them, so they stay in step.
@@ -62,6 +64,50 @@ export function handlePositions(shape, s, { rotateGap = 30 } = {}) {
     anchor,
   });
   return handles;
+}
+
+// Smallest scale a drag can produce. At 0 the shape has no area: toLocal returns null for it,
+// so it could never be clicked again.
+export const MIN_SCALE = 0.05;
+
+// New { scaleX, scaleY } while a corner `handle` is dragged to `point` (scene units).
+// `start` is the shape's sampled state when the drag began; always work from that, not
+// from the last move, so nothing drifts.
+//
+// Scaling is around the shape's center (its origin), so the grabbed corner follows the
+// pointer exactly and the opposite corner moves the other way.
+//
+// `uniform` (Shift) keeps the shape's proportions: both scales grow by the same factor.
+export function scaleFromHandle(shape, start, handle, point, { uniform = false } = {}) {
+  // 1. The pointer in the shape's own axes, but UNSCALED: undo the translate and rotate
+  //    only. toLocal with scale 1 does exactly that. This is what makes a rotated shape
+  //    scale along its own sides, not along the screen's x and y.
+  const local = toLocal(point, { ...start, scaleX: 1, scaleY: 1 });
+  const { w, h } = localSize(shape, start);
+
+  // 2. The grabbed corner sits at (sx * w/2 * scaleX, sy * h/2 * scaleY) in that space.
+  //    Solve for the scale that puts it under the pointer. sx/sy make "outward" positive
+  //    for every corner. A flipped shape (negative scale) gives a negative answer here,
+  //    so it stays flipped.
+  let scaleX = w ? local.x / ((handle.sx * w) / 2) : start.scaleX;
+  let scaleY = h ? local.y / ((handle.sy * h) / 2) : start.scaleY;
+
+  if (uniform && start.scaleX && start.scaleY) {
+    // How much each side grew compared with the start; use the bigger one for both.
+    const k = Math.max(scaleX / start.scaleX, scaleY / start.scaleY);
+    const kMin = MIN_SCALE / Math.min(Math.abs(start.scaleX), Math.abs(start.scaleY));
+    const factor = Math.max(k, kMin);
+    return { scaleX: start.scaleX * factor, scaleY: start.scaleY * factor };
+  }
+
+  return { scaleX: clampScale(scaleX, start.scaleX), scaleY: clampScale(scaleY, start.scaleY) };
+}
+
+// Keep the start's sign (dragging past the center doesn't flip the shape) and stay at
+// least MIN_SCALE away from zero.
+function clampScale(value, startValue) {
+  const sign = startValue < 0 ? -1 : 1;
+  return sign * Math.max(MIN_SCALE, value * sign);
 }
 
 // The handle within `radius` scene units of the point (the closest, if several), or null.
