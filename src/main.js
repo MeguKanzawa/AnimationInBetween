@@ -32,6 +32,8 @@ import { sampleShape } from './interpolate.js';
 import { PROPS, parsePropInput, keyState, formatNumber, toColorInputValue } from './properties.js';
 import { toFile, fromFile, MAX_FILE_BYTES, DEFAULT_FILE_NAME } from './file-format.js';
 import { EASE_GROUPS, presetFor, easeForPreset, hintFor, parseBezierField, isBezier } from './ease-presets.js';
+import { createZip } from './zip.js';
+import { frameFileName, exportBaseName, exportFrames } from './export.js';
 
 const scene = buildDemoScene();
 
@@ -50,6 +52,7 @@ const ui = {
   stepping: $('stepping'),
   loop: $('loop'),
   exportFrame: $('export-frame'),
+  exportFrames: $('export-frames'),
   undo: $('undo'),
   redo: $('redo'),
   frameReadout: $('frame-readout'),
@@ -586,7 +589,66 @@ function exportFrame() {
   off.width = scene.width;
   off.height = scene.height;
   drawScene(off.getContext('2d'), scene, shownFrame(playback.frame));
-  off.toBlob((blob) => downloadBlob(blob, `frame-${String(playback.frame + 1).padStart(4, '0')}.png`));
+  off.toBlob((blob) => downloadBlob(blob, frameFileName(playback.frame, scene.frameCount)));
+}
+
+// ---- Export every frame as PNGs in one zip (milestone 4)
+// Frame by frame, not in real time: each frame is drawn and encoded before the next, so a
+// slow computer makes the export take longer but never drops a frame.
+// Runs from a COPY of the scene, so editing while it runs can't mix two versions into one
+// export. Clicking the button again cancels.
+
+const EXPORT_FRAMES_LABEL = ui.exportFrames.textContent;
+let exportJob = null; // { cancelled } while an export runs
+
+// canvas.toBlob as a promise. A null blob means the browser couldn't encode the image.
+const canvasToPng = (canvas) =>
+  new Promise((resolve, reject) =>
+    canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error('the browser could not make a PNG'))), 'image/png'),
+  );
+
+async function exportFramesZip() {
+  if (exportJob) {
+    exportJob.cancelled = true; // the loop checks this between frames
+    return;
+  }
+  commitPanelEdits(); // a half-typed value belongs in the export
+  if (dragging()) return;
+
+  const job = (exportJob = { cancelled: false });
+  const copy = JSON.parse(JSON.stringify(scene)); // plain data, so this is a full copy
+  const order = exportFrames(copy.frameCount, stepping); // "on twos" exports what plays
+  const base = exportBaseName(fileName);
+  const off = document.createElement('canvas');
+  off.width = copy.width; // native size, like "Save frame as PNG"
+  off.height = copy.height;
+  const offCtx = off.getContext('2d');
+
+  try {
+    const files = [];
+    let last = { frame: -1, data: null };
+    for (let i = 0; i < order.length; i++) {
+      if (job.cancelled) {
+        showStatus('Export cancelled.');
+        return;
+      }
+      ui.exportFrames.textContent = `Cancel export (${i + 1}/${order.length})`;
+      // On twos, the next frame is the same drawing: reuse its PNG instead of encoding again.
+      if (order[i] !== last.frame) {
+        drawScene(offCtx, copy, order[i]); // no onion skins, no selection
+        const png = await canvasToPng(off); // awaiting also lets the page redraw the button
+        last = { frame: order[i], data: new Uint8Array(await png.arrayBuffer()) };
+      }
+      files.push({ name: `${base}/${frameFileName(i, copy.frameCount)}`, data: last.data });
+    }
+    downloadBlob(new Blob([createZip(files)], { type: 'application/zip' }), `${base}.zip`);
+    showStatus(`Exported ${files.length} frames as ${base}.zip`);
+  } catch (err) {
+    showStatus(`Couldn't export the frames: ${err.message}`, { error: true });
+  } finally {
+    exportJob = null;
+    ui.exportFrames.textContent = EXPORT_FRAMES_LABEL;
+  }
 }
 
 ui.play.addEventListener('click', () => playback.toggle());
@@ -599,6 +661,7 @@ ui.stepping.addEventListener('change', () => {
   render();
 });
 ui.exportFrame.addEventListener('click', exportFrame);
+ui.exportFrames.addEventListener('click', exportFramesZip);
 
 // Undo and redo, shared by the keyboard shortcuts and the buttons. Always the one `edits`
 // history: a new createHistory() would be empty. Undo can add or remove keys, so the dope
