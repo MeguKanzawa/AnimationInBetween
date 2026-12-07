@@ -22,10 +22,43 @@
     </header>
 
     <main class="workspace">
-      <div class="stage-row">
-        <div class="light-table">
-          <div class="pegbar" aria-hidden="true"><span></span><span></span><span></span></div>
-          <canvas id="stage" role="img" aria-label="Animation preview"></canvas>
+      <!-- Two columns: stage, transport and dope sheet on the left; the side panel runs down
+           the right next to all three, so its height matches theirs instead of the stage's alone. -->
+      <div class="editor-layout">
+        <div class="main-column">
+          <div class="light-table">
+            <div class="pegbar" aria-hidden="true"><span></span><span></span><span></span></div>
+            <canvas id="stage" role="img" aria-label="Animation preview"></canvas>
+          </div>
+
+          <div class="transport" role="toolbar" aria-label="Playback">
+            <div class="transport-group">
+              <button id="prev" type="button" title="Previous frame (Left arrow)">Previous</button>
+              <button id="play" type="button" class="primary" aria-pressed="false" title="Play or pause (Space)">Play</button>
+              <button id="next" type="button" title="Next frame (Right arrow)">Next</button>
+            </div>
+            <div class="transport-group">
+              <label class="check"><input id="onion" type="checkbox" /> Onion skin</label>
+              <label class="check"><input id="loop" type="checkbox" checked /> Loop</label>
+              <label class="field"
+                >Timing
+                <select id="stepping">
+                  <option value="1">On ones</option>
+                  <option value="2">On twos</option>
+                  <option value="3">On threes</option>
+                </select>
+              </label>
+            </div>
+            <div class="transport-group">
+              <button id="undo" type="button" title="Undo (Cmd/Ctrl+Z)" disabled>Undo</button>
+              <button id="redo" type="button" title="Redo (Shift+Cmd/Ctrl+Z)" disabled>Redo</button>
+              <button id="export-frame" type="button">Save frame as PNG</button>
+            </div>
+          </div>
+
+          <section class="sheet" aria-label="Dope sheet">
+            <div id="sheet" class="sheet-grid"></div>
+          </section>
         </div>
 
         <aside class="side-panel" aria-label="Selected shape">
@@ -86,35 +119,6 @@
           </section>
         </aside>
       </div>
-
-      <div class="transport" role="toolbar" aria-label="Playback">
-        <div class="transport-group">
-          <button id="prev" type="button" title="Previous frame (Left arrow)">Previous</button>
-          <button id="play" type="button" class="primary" aria-pressed="false" title="Play or pause (Space)">Play</button>
-          <button id="next" type="button" title="Next frame (Right arrow)">Next</button>
-        </div>
-        <div class="transport-group">
-          <label class="check"><input id="onion" type="checkbox" /> Onion skin</label>
-          <label class="check"><input id="loop" type="checkbox" checked /> Loop</label>
-          <label class="field"
-            >Timing
-            <select id="stepping">
-              <option value="1">On ones</option>
-              <option value="2">On twos</option>
-              <option value="3">On threes</option>
-            </select>
-          </label>
-        </div>
-        <div class="transport-group">
-          <button id="undo" type="button" title="Undo (Cmd/Ctrl+Z)" disabled>Undo</button>
-          <button id="redo" type="button" title="Redo (Shift+Cmd/Ctrl+Z)" disabled>Redo</button>
-          <button id="export-frame" type="button">Save frame as PNG</button>
-        </div>
-      </div>
-
-      <section class="sheet" aria-label="Dope sheet">
-        <div id="sheet" class="sheet-grid"></div>
-      </section>
 
       <div class="hint">
         <p>

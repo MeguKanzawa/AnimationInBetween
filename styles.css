@@ -145,12 +145,20 @@ body {
   touch-action: none; /* dragging a shape by touch shouldn't scroll the page */
 }
 
-/* Stage plus side panel. The panel stacks under the stage on narrow screens. */
-.stage-row {
+/* Two columns: stage, transport and dope sheet on the left, the side panel on the right.
+   The panel is about as tall as all three together, so it sits beside the whole column
+   rather than only the stage (which left it hanging far below the paper).
+   Stacks into one column on narrow screens, with the panel last. */
+.editor-layout {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   gap: 1rem;
   align-items: start;
+}
+
+/* min-width: 0 so the wide dope sheet scrolls inside the column instead of stretching it. */
+.main-column {
+  min-width: 0;
 }
 
 .side-panel {
@@ -299,7 +307,7 @@ body {
 }
 
 @media (max-width: 860px) {
-  .stage-row {
+  .editor-layout {
     grid-template-columns: minmax(0, 1fr);
   }
   .side-panel {
