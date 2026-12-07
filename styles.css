@@ -142,6 +142,7 @@ body {
   background: var(--paper);
   border-radius: 3px;
   box-shadow: 0 1px 0 var(--desk-edge), 0 10px 30px -18px rgba(20, 30, 45, 0.45);
+  touch-action: none; /* dragging a shape by touch shouldn't scroll the page */
 }
 
 /* Stage plus side panel. The panel stacks under the stage on narrow screens. */

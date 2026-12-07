@@ -8,6 +8,8 @@ import { parseTiming, formatTiming } from './easing.js';
 import { hitTest } from './hittest.js';
 import { createHistory } from './history.js';
 import { editShape, snapshotEdit, copyKeyframes } from './commands.js';
+import { handlePositions, hitHandle, HANDLE_HIT_PX, ROTATE_GAP_PX } from './handles.js';
+import { sampleShape } from './interpolate.js';
 
 const scene = buildDemoScene();
 
@@ -41,7 +43,7 @@ function sizeCanvas() {
 
 // Scene units per CSS pixel of the stage. The stage shows 960 scene units at whatever width
 // CSS gives it; the renderer uses this to keep handles a fixed size on screen, and the
-// upcoming drag code will use it for the handle hit radius.
+// stage drag uses it for the handle hit radius and the click-vs-drag threshold.
 // (A hidden stage is 0 pixels wide; fall back to 1 instead of dividing by zero.)
 const pxToScene = () => scene.width / (canvas.getBoundingClientRect().width || scene.width);
 
@@ -244,20 +246,108 @@ window.addEventListener('keydown', (e) => {
   }
 });
 
-// Click a shape on the stage to select it; click empty paper to deselect.
-canvas.addEventListener('pointerdown', (e) => {
-  // The stage shows 960 scene units at whatever width CSS gives it, so convert
-  // from CSS pixels to scene units (not canvas.width, which is device pixels).
+// The pointer's position in scene units. The stage shows 960 scene units at whatever width
+// CSS gives it, so convert from CSS pixels (not canvas.width, which is device pixels).
+function scenePoint(e) {
   const rect = canvas.getBoundingClientRect();
-  const point = {
+  return {
     x: ((e.clientX - rect.left) * scene.width) / rect.width,
     y: ((e.clientY - rect.top) * scene.height) / rect.height,
   };
-  // shownFrame, so "on twos" hits what's actually on screen.
-  const hit = hitTest(scene, shownFrame(playback.frame), point);
-  selectedId = hit?.id ?? null;
+}
+
+// A click shorter than this (in screen pixels) only selects; it doesn't move or set a key.
+const MOVE_THRESHOLD_PX = 3;
+
+// While a shape on the stage is being dragged. Everything is saved at pointerdown and the
+// drag always works from it, so small per-move rounding never adds up:
+//   mode:       'move', 'scale' or 'rotate' (scale and rotate are steps 5 and 6)
+//   handle:     the grabbed handle, with its corner signs (null when moving)
+//   frame:      the frame being keyed, fixed for the whole drag
+//   startPoint: where the pointer went down, in scene units
+//   start:      the shape's sampled state at `frame` when the drag began
+//   before:     its keyframes then, for the undo step (step 4)
+//   moved:      whether the pointer has gone past MOVE_THRESHOLD_PX yet
+let stageDrag = null;
+
+// Press on the stage: grab a handle of the selected shape, or select (and grab) the shape
+// under the pointer, or deselect on empty paper.
+canvas.addEventListener('pointerdown', (e) => {
+  if (e.button !== 0) return; // primary button only (no right-click drags)
+  const point = scenePoint(e);
+  // shownFrame, so "on twos" hits and keys what's actually on screen.
+  const frame = shownFrame(playback.frame);
+  const px = pxToScene();
+
+  // 1. Handles of the selected shape come first: they sit on and outside its edge, where
+  //    hitTest would miss the shape (and deselect it) or pick a shape behind.
+  let shape = scene.shapes.find((s) => s.id === selectedId) ?? null;
+  let handle = null;
+  if (shape) {
+    const handles = handlePositions(shape, sampleShape(shape, frame), { rotateGap: ROTATE_GAP_PX * px });
+    handle = hitHandle(point, handles, HANDLE_HIT_PX * px);
+  }
+
+  // 2. Otherwise, the topmost shape under the pointer (or nothing).
+  if (!handle) {
+    shape = hitTest(scene, frame, point);
+    selectedId = shape?.id ?? null;
+  }
+
+  if (shape) {
+    stageDrag = {
+      mode: handle ? handle.kind : 'move',
+      handle,
+      shapeId: shape.id,
+      frame,
+      startPoint: point,
+      start: sampleShape(shape, frame),
+      before: copyKeyframes(shape.keyframes),
+      moved: false,
+    };
+    canvas.setPointerCapture(e.pointerId); // keep getting moves even outside the stage
+    playback.pause(); // the keyed frame must stay the one on screen
+  }
   render();
 });
+
+canvas.addEventListener('pointermove', (e) => {
+  if (!stageDrag) return; // just hovering (cursor feedback comes in step 7)
+  const p = scenePoint(e);
+  const dx = p.x - stageDrag.startPoint.x;
+  const dy = p.y - stageDrag.startPoint.y;
+
+  // Ignore the tiny wobble of a normal click, so selecting doesn't create a key.
+  if (!stageDrag.moved) {
+    if (Math.hypot(dx, dy) < MOVE_THRESHOLD_PX * pxToScene()) return;
+    stageDrag.moved = true;
+  }
+
+  const shape = scene.shapes.find((s) => s.id === stageDrag.shapeId);
+  if (!shape) return;
+
+  if (stageDrag.mode === 'move') {
+    // Auto-key: from the drag-start position plus how far the pointer has gone. Only x and
+    // y are keyed; the tracks are per property, so scale and rotation keep interpolating.
+    const { start, frame } = stageDrag;
+    setKeyframe(shape, frame, { x: start.x + dx, y: start.y + dy });
+  }
+  // 'scale' and 'rotate' handles: steps 5 and 6.
+
+  render();
+});
+
+function endStageDrag() {
+  if (!stageDrag) return;
+  const { moved } = stageDrag;
+  stageDrag = null;
+  if (!moved) return; // a plain click: selection already happened on pointerdown
+  // Step 4: record one undo step here, from stageDrag.before to the shape's keys now.
+  sheet.rebuild(); // dragging may have added a key, so a new diamond appears
+  render();
+}
+canvas.addEventListener('pointerup', endStageDrag);
+canvas.addEventListener('pointercancel', endStageDrag);
 
 window.addEventListener('resize', () => {
   sizeCanvas();
@@ -282,6 +372,7 @@ window.inbetween = {
     // Old commands point at the old scene's keys; undoing one now would paste them into this scene.
     edits.clear();
     drag = null;
+    stageDrag = null;
     curveShape = findCurveShape(); // the old shape object is gone
     if (!scene.shapes.some((s) => s.id === selectedId)) selectedId = null;
     playback.fps = scene.fps;
